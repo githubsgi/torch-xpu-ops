@@ -167,6 +167,12 @@ std::vector<int> route(const std::string& kind, const Model& m, int ep, int toke
 //     ep8    = the FSDP8 EP8 recipe, 8192 tokens/rank -> 8 experts x ~6k rows
 //   DSv3 671B, seq_len 4096, local batch 1, TP8 EP32 (the N128 run of
 //   2026-09-17): 512 tokens/rank -> 8 local experts x ~512 rows, ~4k rows/rank
+//   (matches the PP8 runs of 2026-12: median M 3.7-4.0k rows per call).
+//   DSv3 671B, larger M per call (the PP1 runs of 2026-12: M median ~8k, p90
+//   ~10.6k, max 14.8-18.6k): 1024 / 1344 / 2048 tokens/rank -> ~8.2k / ~10.7k /
+//   ~16.4k rows per call (8 rows per token with 8 of 256 experts local, top-8).
+//   The two 671B groups have four scored cases each, so equal weight in `all`.
+//   Names containing "_rows" are probes, not scored (evaluate.py is_probe).
 struct BenchCase { std::string name; const Model* model; int ep, tokens; std::string routing; };
 
 std::vector<BenchCase> suite_cases(const std::string& s) {
@@ -190,6 +196,12 @@ std::vector<BenchCase> suite_cases(const std::string& s) {
       {"671b_tp8ep32_sparse", m671, 32, 512, "sparse"},
       {"671b_tp8ep32_rows128", m671, 32, 512, "rows128"},
       {"671b_tp8ep32_rows2048", m671, 32, 512, "rows2048"}};
+  std::vector<BenchCase> v671_large_m = {
+      {"671b_tp8ep32_t1024_uniform", m671, 32, 1024, "uniform"},
+      {"671b_tp8ep32_t1024_hot", m671, 32, 1024, "hot"},
+      {"671b_tp8ep32_t1344_uniform", m671, 32, 1344, "uniform"},
+      {"671b_tp8ep32_t2048_uniform", m671, 32, 2048, "uniform"}};
+  v671.insert(v671.end(), v671_large_m.begin(), v671_large_m.end());
   std::vector<BenchCase> full = small;
   full.insert(full.end(), tp8.begin(), tp8.end());
   full.insert(full.end(), large.begin(), large.end());
@@ -197,7 +209,7 @@ std::vector<BenchCase> suite_cases(const std::string& s) {
   all.insert(all.end(), v671.begin(), v671.end());
   if (s == "quick") return {small[0], large[0]};
   // one uniform case per regime: the harnesses' search suite
-  if (s == "search") return {small[0], tp8[0], large[0], v671[0]};
+  if (s == "search") return {small[0], tp8[0], large[0], v671[0], v671_large_m[0]};
   if (s == "small") return small;
   if (s == "tp8ep8") return tp8;
   if (s == "large") return large;
