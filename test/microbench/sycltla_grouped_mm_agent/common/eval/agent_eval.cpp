@@ -19,11 +19,15 @@
 //           groups, odd row counts, non-DSv3 shapes) against a naive fp32
 //           device reference, full output, with NaN sentinels around the
 //           output so out-of-bounds or missing writes are caught.
-//   bench   the six DSv3 16B MoE GEMMs over a suite of routed cases. Baseline
+//   bench   the six DSv3 MoE GEMMs over a suite of routed cases. Baseline
 //           and candidate are timed alternately (A/B, then B/A, ...) in the
 //           same process on the same tile; the result is the median of the
 //           rounds. Every timed candidate output is compared in full against
-//           the baseline output of the same call.
+//           the baseline output of the same call. With --rotate N / --cold
+//           each (case, op) owns N copies of its operands and launch i uses
+//           copy i % N, so the weights are read from HBM as in training
+//           (each layer and step brings different weights) instead of from
+//           the L2-resident copy a back-to-back microbenchmark sees.
 //   profile run one (case, op) of the candidate in a loop, for unitrace.
 //
 // Results go to a JSON file (--json) and a short text summary on stdout.
@@ -40,6 +44,7 @@
 #include <dlfcn.h>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <numeric>
 #include <random>
 #include <sstream>
@@ -208,6 +213,8 @@ std::vector<BenchCase> suite_cases(const std::string& s) {
   std::vector<BenchCase> all = full;
   all.insert(all.end(), v671.begin(), v671.end());
   if (s == "quick") return {small[0], large[0]};
+  // first rung of the screening ladder: one 16B small, one 16B large, one 671B case
+  if (s == "screen") return {small[0], large[0], v671[0]};
   // one uniform case per regime: the harnesses' search suite
   if (s == "search") return {small[0], tp8[0], large[0], v671[0], v671_large_m[0]};
   if (s == "small") return small;
@@ -221,7 +228,7 @@ std::vector<BenchCase> suite_cases(const std::string& s) {
   if (s.rfind("case:", 0) == 0) {
     for (auto& c : all) if (c.name == s.substr(5)) return {c};
   }
-  std::fprintf(stderr, "unknown suite %s (quick|search|small|tp8ep8|large|full|671b|all|none|case:<name>)\n", s.c_str());
+  std::fprintf(stderr, "unknown suite %s (quick|screen|search|small|tp8ep8|large|full|671b|all|none|case:<name>)\n", s.c_str());
   std::exit(2);
 }
 
@@ -460,6 +467,32 @@ double time_arm(sycl::queue& q, const tune::Launch& L, const Params& p, int wgs,
   return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / iters;
 }
 
+// Rotating variant: launch i uses ps[cursor++ % ps.size()]. The cursor is
+// shared by both arms and all rounds of one (case, op), so a copy is never
+// reused before the other copies were touched.
+double time_arm(sycl::queue& q, const tune::Launch& L, const std::vector<Params>& ps, int wgs, int warmup,
+                int iters, size_t& cursor) {
+  const size_t n = ps.size();
+  for (int i = 0; i < warmup; ++i) L(q, ps[cursor++ % n], wgs);
+  q.wait();
+  auto t0 = std::chrono::steady_clock::now();
+  for (int i = 0; i < iters; ++i) L(q, ps[cursor++ % n], wgs);
+  q.wait();
+  return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / iters;
+}
+
+// Number of operand copies for one (case, op): --rotate, raised by --cold to
+// 4 x the device cache (L2) per copy footprint, capped at half of device memory.
+int rotation_copies(const sycl::device& dev, double copy_bytes, int rotate, bool cold) {
+  int n = std::max(1, rotate);
+  if (cold) {
+    const double cache = double(dev.get_info<sycl::info::device::global_mem_cache_size>());
+    n = std::max(n, std::max(2, int(std::ceil(4.0 * cache / copy_bytes))));
+  }
+  const double mem = double(dev.get_info<sycl::info::device::global_mem_size>());
+  return std::max(1, std::min(n, int(0.5 * mem / copy_bytes)));
+}
+
 double median(std::vector<double> v) {
   std::sort(v.begin(), v.end());
   const size_t n = v.size();
@@ -486,7 +519,8 @@ struct Opts {
   std::string base, cand, mode = "both", suite = "quick", json, profile_case = "tp4ep4_uniform",
               profile_op = "w13_fwd", ops;
   uint32_t verify_seed = 0;
-  int rounds = 11, warmup = 3, profile_iters = 50;
+  int rounds = 11, warmup = 3, profile_iters = 50, rotate = 1;
+  bool cold = false;
   double min_batch_ms = 10.0;
 };
 
@@ -499,6 +533,8 @@ void usage() {
       "  --verify-seed N      hidden verification seed (default 0)\n"
       "  --rounds N           A/B rounds per (case, op) (default 11)\n"
       "  --min-batch-ms X     launches per timed batch chosen to take >= X ms (default 10)\n"
+      "  --rotate N           N operand copies per (case, op), launch i uses copy i %% N (default 1)\n"
+      "  --cold               copies >= 4 x L2 / footprint (>= 2): weights come from HBM as in training\n"
       "  --profile-case C --profile-op O --profile-iters N   (mode profile; candidate only)\n"
       "  --json FILE\n"
       "manifest: lines '<m_rowB|m_colB|k_grouped> <lib.so> <wgs>' (wgs 0 = production rule)\n");
@@ -524,6 +560,8 @@ int main(int argc, char** argv) {
     else if (a == "--rounds") o.rounds = std::stoi(next());
     else if (a == "--warmup") o.warmup = std::stoi(next());
     else if (a == "--min-batch-ms") o.min_batch_ms = std::stod(next());
+    else if (a == "--rotate") o.rotate = std::stoi(next());
+    else if (a == "--cold") o.cold = true;
     else if (a == "--profile-case") o.profile_case = next();
     else if (a == "--profile-op") o.profile_op = next();
     else if (a == "--profile-iters") o.profile_iters = std::stoi(next());
@@ -644,6 +682,9 @@ int main(int argc, char** argv) {
   // ---- bench: A/B against the baseline on the suite
   bool bench_ok = true;
   if ((o.mode == "bench" || o.mode == "both") && (verify_ok || o.mode == "bench")) {
+    std::printf("\nbench timing: %s\n", o.cold ? "cold (operand copies rotated past L2)"
+                                             : o.rotate > 1 ? "rotating operand copies" : "warm (back-to-back)");
+    js << ", \"cold\": " << (o.cold ? "true" : "false") << ", \"rotate_opt\": " << o.rotate;
     js << ", \"bench\": [";
     bool first = true;
     for (auto& bc : suite_cases(o.suite)) {
@@ -657,25 +698,38 @@ int main(int argc, char** argv) {
                   "full-output check vs baseline");
       for (auto& pr : model_ops(*bc.model)) {
         if (!op_selected(pr.name)) continue;
-        Instance in(q, pr, counts, 1);
+        // copy 0 plus (rotate / cold) extra operand sets; each copy has its own
+        // baseline (d2) and candidate (d) output, all compared after timing
+        std::vector<std::unique_ptr<Instance>> copies;
+        copies.emplace_back(new Instance(q, pr, counts, 1));
+        Instance& in = *copies[0];
+        const double copy_bytes = double(in.a_elems + in.b_elems + 2 * in.d_elems + 4 * kGuard) * sizeof(bf16);
+        const int ncopies = rotation_copies(dev, copy_bytes, o.rotate, o.cold);
+        for (int i = 1; i < ncopies; ++i) copies.emplace_back(new Instance(q, pr, counts, 1 + i));
         const int kd = pr.kind;
-        Params pb = in.params(in.d2, base.wgs[kd]);
-        Params pc = in.params(in.d, cand.wgs[kd]);
-        in.fill_sentinel(in.d);
-        in.fill_sentinel(in.d2);
+        std::vector<Params> pbs, pcs;
+        for (auto& cp : copies) {
+          pbs.push_back(cp->params(cp->d2, base.wgs[kd]));
+          pcs.push_back(cp->params(cp->d, cand.wgs[kd]));
+          cp->fill_sentinel(cp->d);
+          cp->fill_sentinel(cp->d2);
+        }
         std::string err;
         std::vector<double> tb, tc;
+        size_t cursor = 0;
         try {
           // size the timed batch from one call of the baseline
-          double est = time_arm(q, base.launch[kd], pb, base.wgs[kd], 1, 1);
+          double est = time_arm(q, base.launch[kd], pbs[0], base.wgs[kd], 1, 1);
           int iters = std::clamp(int(std::ceil(o.min_batch_ms / std::max(est, 1e-3))), 5, 400);
+          // with rotation every batch must touch every copy at least once
+          if (ncopies > 1) iters = std::max(iters, ncopies);
           for (int r = 0; r < o.rounds; ++r) {
             if (r % 2 == 0) {
-              tb.push_back(time_arm(q, base.launch[kd], pb, base.wgs[kd], o.warmup, iters));
-              tc.push_back(time_arm(q, cand.launch[kd], pc, cand.wgs[kd], o.warmup, iters));
+              tb.push_back(time_arm(q, base.launch[kd], pbs, base.wgs[kd], o.warmup, iters, cursor));
+              tc.push_back(time_arm(q, cand.launch[kd], pcs, cand.wgs[kd], o.warmup, iters, cursor));
             } else {
-              tc.push_back(time_arm(q, cand.launch[kd], pc, cand.wgs[kd], o.warmup, iters));
-              tb.push_back(time_arm(q, base.launch[kd], pb, base.wgs[kd], o.warmup, iters));
+              tc.push_back(time_arm(q, cand.launch[kd], pcs, cand.wgs[kd], o.warmup, iters, cursor));
+              tb.push_back(time_arm(q, base.launch[kd], pbs, base.wgs[kd], o.warmup, iters, cursor));
             }
           }
           q.wait_and_throw();
@@ -683,7 +737,13 @@ int main(int argc, char** argv) {
           err = e.what();
         }
         Cmp c;
-        if (err.empty()) c = compare(q, in.d, in.d2, in.d_elems, 0.05f);
+        if (err.empty()) {
+          for (auto& cp : copies) {
+            Cmp ci = compare(q, cp->d, cp->d2, cp->d_elems, 0.05f);
+            if (&cp == &copies[0] || !ci.ok()) c = ci;
+            if (!ci.ok()) break;
+          }
+        }
         const bool ok = err.empty() && c.ok();
         bench_ok &= ok;
         const double mb = median(tb), mc = median(tc);
@@ -694,15 +754,18 @@ int main(int argc, char** argv) {
         std::sort(ratio.begin(), ratio.end());
         const double sp = (ok && !ratio.empty()) ? median(ratio) : 0.0;
         const double iqr = ratio.size() >= 4 ? ratio[ratio.size() * 3 / 4] - ratio[ratio.size() / 4] : 0.0;
-        std::printf("  %-8s %9.4f %9.4f %7.3fx %8.1f %8.1f  %s\n", pr.name.c_str(), mb, mc, sp,
+        std::printf("  %-8s %9.4f %9.4f %7.3fx %8.1f %8.1f  %s%s\n", pr.name.c_str(), mb, mc, sp,
                     in.flops() / (mb * 1e-3) / 1e12, mc > 0 ? in.flops() / (mc * 1e-3) / 1e12 : 0.0,
-                    err.empty() ? (ok ? "ok" : ("MISMATCH " + c.json()).c_str()) : err.c_str());
+                    err.empty() ? (ok ? "ok" : ("MISMATCH " + c.json()).c_str()) : err.c_str(),
+                    ncopies > 1 ? (" rotate " + std::to_string(ncopies) + " x " +
+                                   std::to_string(int(copy_bytes / 1e6)) + " MB").c_str() : "");
         std::fflush(stdout);
         js << (first ? "" : ", ") << "{\"case\": " << jstr(bc.name) << ", \"op\": " << jstr(pr.name)
            << ", \"kind\": " << jstr(kKindName[kd]) << ", \"total_rows\": " << total
            << ", \"counts\": " << counts_str(counts) << ", \"base_ms\": " << mb << ", \"cand_ms\": " << mc
            << ", \"speedup\": " << sp << ", \"speedup_iqr\": " << iqr << ", \"base_tflops\": " << in.flops() / (mb * 1e-3) / 1e12
            << ", \"cand_tflops\": " << (mc > 0 ? in.flops() / (mc * 1e-3) / 1e12 : 0.0)
+           << ", \"rotate\": " << ncopies << ", \"copy_mb\": " << copy_bytes / 1e6
            << ", \"base_rounds\": [";
         for (size_t i = 0; i < tb.size(); ++i) js << (i ? ", " : "") << tb[i];
         js << "], \"cand_rounds\": [";

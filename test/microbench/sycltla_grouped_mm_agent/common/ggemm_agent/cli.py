@@ -1,7 +1,8 @@
 """ggemm-eval: the one tool every harness (and every LLM agent) uses.
 
     ggemm-eval init <dir> [--from <cand>]       new candidate (production copy by default)
-    ggemm-eval run <dir> [--suite quick|small|tp8ep8|large|full|671b|all] [--ops a,b] [--verify-only]
+    ggemm-eval run <dir> [--suite quick|screen|search|small|tp8ep8|large|full|671b|all] [--ops a,b]
+                         [--verify-only] [--rounds N] [--cold|--warm] [--rotate N]
     ggemm-eval profile <dir> [--case tp4ep4_uniform] [--op w13_dW]
     ggemm-eval diff <dir>                       candidate header vs production
     ggemm-eval slots                            who is using which node / tile
@@ -25,13 +26,18 @@ def main(argv=None):
     p.add_argument("--from", dest="src")
     p = sub.add_parser("run")
     p.add_argument("dir")
-    p.add_argument("--suite", default="quick", help="quick (2 cases) | search (4 uniform cases: TP4/EP4, TP8/EP8, EP8, 671B) | small (TP4/EP4: 16 experts, ~190 rows each) | "
+    p.add_argument("--suite", default="quick", help="quick (2 cases) | screen (3 cases: TP4/EP4, EP8, 671B; the ladder's first rung) | search (5 uniform cases: TP4/EP4, TP8/EP8, EP8, 671B x2) | small (TP4/EP4: 16 experts, ~190 rows each) | "
                                                     "tp8ep8 (8 experts, ~190 rows each) | "
                                                     "large (EP8: 8 experts, ~6k rows each) | full (all three, DSv3 16B) | "
                                                     "671b (DSv3 671B TP8/EP32: 8 experts, ~512 rows each) | all (full + 671b)")
     p.add_argument("--ops", default="", help="subset, e.g. w13_dW,w2_dW (default all six)")
     p.add_argument("--verify-only", action="store_true")
     p.add_argument("--rounds", type=int, default=11)
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--cold", dest="cold", action="store_true", default=None,
+                   help="rotate each (case, op)'s operands past L2 (training-like; default from GGEMM_COLD, 1)")
+    g.add_argument("--warm", dest="cold", action="store_false", help="back-to-back warm-cache timing")
+    p.add_argument("--rotate", type=int, default=None, help="force N operand copies per (case, op)")
     p.add_argument("--label", default="")
     p.add_argument("--json", action="store_true", help="print the full JSON instead of the summary")
     p = sub.add_parser("profile")
@@ -50,7 +56,7 @@ def main(argv=None):
         print(f"candidate at {d}: edit grouped_mm_kernel_impl.h and configs.json, then `ggemm-eval run {d}`")
     elif a.cmd == "run":
         res = evaluate.evaluate(a.dir, suite=a.suite, ops=a.ops, mode="verify" if a.verify_only else "both",
-                                rounds=a.rounds, label=a.label or a.dir)
+                                rounds=a.rounds, label=a.label or a.dir, cold=a.cold, rotate=a.rotate)
         evaluate.save_to_cand(res)
         print(json.dumps(res, indent=1) if a.json else res["text"])
         return 0 if res["status"] == "ok" else 1

@@ -167,7 +167,7 @@ def torch_compile_check(a, pdir, cand_dir):
         f"module use {use} >/dev/null 2>&1; module load {mod} >/dev/null 2>&1\ncd {outd}\nrc=0\n"
         "for f in m_bf16 m_fp16 k_bf16 k_fp16; do\n"
         f"  icpx -fsycl -std=c++20 -O3 -fPIC -DCUTLASS_ENABLE_SYCL -DSYCL_INTEL_TARGET -I{tla}/include "
-        f"-I{tla}/tools/util/include -I{tla}/applications -I{outd / 'overlay'} -I{config.REPO_DIR}/src "
+        f"-I{tla}/tools/util/include -I{tla}/applications -I{outd / 'overlay'} -I{config.SRC_INCLUDE_ROOT} "
         f"-fsycl-targets=spir64_gen -Xs \"-device {config.AOT_DEVICE}\" -Xspirv-translator "
         "\"-spirv-ext=+SPV_INTEL_split_barrier,+SPV_INTEL_2d_block_io,+SPV_INTEL_subgroup_matrix_multiply_accumulate\" "
         f"-shared {config.SRC_DIR}/grouped_mm_$f.cpp -o lib_$f.so > $f.log 2>&1 &\n"

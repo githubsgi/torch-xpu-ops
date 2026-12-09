@@ -1,0 +1,5 @@
+#!/bin/bash
+# Promotion gate + sync-back for a tuned candidate (see ggemm_agent/promote.py).
+HERE=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+PY=${GGEMM_LOGIN_PYTHON:-$HOME/miniforge3/bin/python3}
+PYTHONPATH=$HERE${PYTHONPATH:+:$PYTHONPATH} exec "$PY" -m ggemm_agent.promote "$@"

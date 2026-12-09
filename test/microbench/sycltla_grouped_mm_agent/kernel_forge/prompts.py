@@ -102,6 +102,18 @@ SYSTEM = ("You are a GPU kernel optimization engineer improving one SYCL-TLA gro
 NOTE_FORMAT = ("When you are done, your final message must be a short note (2-4 sentences, no code fences) "
                "starting with 'CHANGE:' that says what you changed and why you expect it to be faster.")
 
+SYSTEM_MULTI = ("You are a GPU kernel optimization engineer improving one SYCL-TLA grouped GEMM header for Intel "
+                "PVC. The working directory holds variants/v1, variants/v2, ... : each is a copy of the same "
+                "parent candidate (grouped_mm_kernel_impl.h + configs.json). Make ONE focused, well-motivated "
+                "change in EACH variant directory; the variants must differ in mechanism (not parameter tweaks of "
+                "the same idea). Edit only those two files inside each variant directory; never create other "
+                "files that the build would need. You cannot run the benchmark; the harness evaluates every "
+                "variant afterwards.\n\n" + OPERATOR_CARD)
+
+NOTE_FORMAT_MULTI = ("When you are done, your final message must contain one line per variant, each starting "
+                     "with 'CHANGE vN:' (N = the variant number), 1-3 sentences, no code fences, saying what "
+                     "you changed in variants/vN and why you expect it to be faster.")
+
 
 FOCI = [
     "grad_weight (K-grouped) short-K mainloop: prologue / prefetch structure, load vs barrier ordering, hiding "
@@ -152,6 +164,59 @@ Edit the files in place (use Read/Edit/Write). Prefer
 changes that compile first time; use only constructs already used in the header or in the sycl-tla sources
 (read-only copy available through --add-dir) if you need examples.
 {NOTE_FORMAT}"""
+
+
+def variants_prompt(*, k, foci, node, lineage_text, parent_eval_text, profile_text, profile_target,
+                    siblings_text, recent_failures_text, cur_cfg_text):
+    focus_lines = "\n".join(f"  variants/v{i + 1}: {f}" for i, f in enumerate(foci))
+    return f"""\
+You are revising candidate {node.id} of a revision tree (Monte-Carlo tree search over kernel versions). The
+working directory holds {k} copies of its header and configs, variants/v1 .. variants/v{k}; each copy you edit
+becomes a NEW child candidate, evaluated independently.
+
+## Lineage of the parent (root = production kernel)
+{lineage_text}
+
+## Parent's current configs.json
+{cur_cfg_text}
+
+## Parent's last evaluation (search suite; SCORE > 1 is faster than production, noise < 2%)
+{parent_eval_text}
+
+## Profile digest of the parent's weakest op ({profile_target})
+{profile_text}
+
+## Sibling attempts under this parent (do not repeat these; learn from them)
+{siblings_text}
+
+## Recent failures elsewhere in the tree
+{recent_failures_text}
+
+## Task
+Implement {k} DIFFERENT changes to the parent, one per variant directory, each of which you expect to raise the
+score. Pure knob changes (tile size, sub-group layout, prefetch distance, tile_k, grid size, barrier span, idle
+skip, cache hints, GRF mode) are explored separately by a cheap mutation operator: every variant must be a CODE
+change to its grouped_mm_kernel_impl.h (plus the configs.json edits it needs). Suggested focus per variant (not
+mandatory if the evidence points elsewhere):
+{focus_lines}
+Edit the files in place (use Read/Edit/Write). Prefer changes that compile first time; use only constructs
+already used in the header or in the sycl-tla sources (read-only copy available through --add-dir).
+{NOTE_FORMAT_MULTI}"""
+
+
+def repair_multi_prompt(*, failures, attempt, max_attempts):
+    body = "\n\n".join(f"### variants/v{i}\nSTATUS: {status}\n{err}\nYour note: {note}"
+                       for i, status, err, note in failures)
+    return f"""\
+Some of your variants did not pass the harness (joint repair attempt {attempt} of {max_attempts}). The other
+variants are fine; do not touch them.
+
+{body}
+
+For each listed variant, fix the problem with the smallest edit that keeps the intent of its change (or revert
+the part that cannot work). Read the current files first. Correctness is non-negotiable: verification compares
+the full output against an fp32 reference including empty groups, ragged sizes and tile-edge sizes.
+{NOTE_FORMAT_MULTI}"""
 
 
 def repair_prompt(*, status, error_text, prior_note, attempt, max_attempts, diff_stat):

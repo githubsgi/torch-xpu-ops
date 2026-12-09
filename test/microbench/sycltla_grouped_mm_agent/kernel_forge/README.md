@@ -5,6 +5,16 @@ One persistent revision tree for the operator (the three kernel kinds are tuned 
 candidate = `grouped_mm_kernel_impl.h` + `configs.json`). Stdlib Python only; the evaluator, build
 cache, slots and LLM wrapper come from `../common`.
 
+## Standalone loop additions (2026-12, `ggemm-agent/standalone`)
+
+`--llm-concurrency` (Claude sessions at once; other workers do knob mutations), `--variants K`
+(K kernels per session in `variants/vN/`, one joint repair round, each a child node), the screening
+ladder `--screen-suite/--screen-rounds/--screen-min` -> `--suite/--rounds` -> asynchronous
+`--final-suite/--final-rounds` for nodes at `--promote-min` (stored as `full_eval`, reused by the
+final phase), `--profile-reuse-pct` (ancestor profile reuse), `--workers` up to 48. Default suite is
+`search`; the evaluator times cold operands unless `GGEMM_COLD=0`. Offline logic test:
+`python -m kernel_forge.test_multi WORKDIR`. See [../STANDALONE_LOOP.md](../STANDALONE_LOOP.md).
+
 ## Mapping to the paper
 
 | Kernel Forge | here |

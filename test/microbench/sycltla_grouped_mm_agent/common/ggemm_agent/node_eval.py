@@ -35,6 +35,14 @@ def icpx_common():
              "+SPV_INTEL_subgroup_matrix_multiply_accumulate"])
 
 
+# Candidate .so files: the host side only holds the launch wrappers, so it is compiled at -O0.
+# Measured 2026-12-09 on the login node (one m_rowB+m_colB unit): 106.7 s at host -O3, 97.0 s at
+# host -O0; the embedded device image (__CLANG_OFFLOAD_BUNDLE__sycl-spir64_gen) is byte-identical,
+# so cached .so files built either way are interchangeable (BUILD_RECIPE unchanged). Device -O2
+# would change the kernel and is not used. GGEMM_HOST_OPT overrides (e.g. -O3).
+HOST_OPT_UNITS = ["-Xarch_host", os.environ.get("GGEMM_HOST_OPT", "-O0")]
+
+
 class Lock:
     """mkdir lock on the shared file system; stale after `stale_s`."""
 
@@ -125,7 +133,8 @@ def build_unit(header_text, unit):
         (srcd / "grouped_mm_kernel_impl.h").write_text(header_text)
         (srcd / f"cfg_{unit['hash']}.h").write_text(unit["cfg_header"])
         common, device = icpx_common()
-        cmd = (common + [f"-I{srcd}", f"-I{config.SRC_DIR}", f"-I{config.REPO_DIR}/src", f"-I{config.TUNER_DIR}"]
+        cmd = (common + HOST_OPT_UNITS
+               + [f"-I{srcd}", f"-I{config.SRC_DIR}", f"-I{config.SRC_INCLUDE_ROOT}", f"-I{config.TUNER_DIR}"]
                + device + list(unit["flags"])
                + ["-shared", f"-DCAND_CFG_NAME={unit['name']}", f'-DCAND_CFG_HEADER="cfg_{unit["hash"]}.h"']
                + [f"-D{candidate.KIND_MACRO[k]}=1" for k in unit["kinds"]]
@@ -170,7 +179,7 @@ def build_driver():
             return str(exe)
         d.mkdir(parents=True, exist_ok=True)
         common, device = icpx_common()
-        cmd = (common + [f"-I{config.SRC_DIR}", f"-I{config.REPO_DIR}/src", f"-I{config.TUNER_DIR}"] + device
+        cmd = (common + [f"-I{config.SRC_DIR}", f"-I{config.SRC_INCLUDE_ROOT}", f"-I{config.TUNER_DIR}"] + device
                + [str(srcs[0]), str(srcs[1]), "-ldl", "-rdynamic", "-o", str(exe) + ".tmp"])
         p = subprocess.run(build_prefix() + cmd, capture_output=True, text=True, timeout=config.BUILD_TIMEOUT_S)
         (d / "build.log").write_text(" ".join(cmd) + "\n\n" + p.stdout + p.stderr)
@@ -240,6 +249,10 @@ def phase_run(job_dir, tile):
             "--rounds", str(job.get("rounds", 5)), "--json", "driver.json"]
     if job.get("ops"):
         args += ["--ops", job["ops"]]
+    if job.get("cold"):
+        args += ["--cold"]
+    if int(job.get("rotate", 1)) > 1:
+        args += ["--rotate", str(int(job["rotate"]))]
     t0 = time.time()
     rc, out, err = run_driver(job_dir, tile, args, job.get("timeout", config.RUN_TIMEOUT_S))
     (job_dir / "driver.log").write_text(out + "\n--- stderr ---\n" + err)

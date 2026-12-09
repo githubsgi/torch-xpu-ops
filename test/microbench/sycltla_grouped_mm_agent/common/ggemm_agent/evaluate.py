@@ -27,7 +27,12 @@ from . import candidate, config, slots
 
 JOBS = config.RUNS / "jobs"
 LEDGER = config.RUNS / "ledger.jsonl"
-SUITES = ("quick", "search", "small", "tp8ep8", "large", "full", "671b", "all")
+SUITES = ("quick", "screen", "search", "small", "tp8ep8", "large", "full", "671b", "all")
+# Timing mode of the bench: GGEMM_COLD=1 (default) rotates each (case, op)'s operands over enough
+# copies that the weights are read from HBM as in training; GGEMM_COLD=0 is the warm back-to-back
+# microbenchmark the earlier harness runs used. GGEMM_ROTATE=N forces N copies.
+COLD_DEFAULT = os.environ.get("GGEMM_COLD", "1") != "0"
+ROTATE_DEFAULT = int(os.environ.get("GGEMM_ROTATE", "1"))
 
 
 def _job_dir(label):
@@ -80,7 +85,7 @@ INFRA_RETRY_S = int(os.environ.get("GGEMM_INFRA_RETRY_S", str(6 * 3600)))
 
 
 def evaluate(cand_dir, suite="quick", mode="both", ops="", rounds=11, verify_seed=None, label="",
-             timeout=None):
+             timeout=None, cold=None, rotate=None):
     """Evaluate a candidate; see the module docstring.
 
     Infrastructure failures (ssh cannot reach a node, a node drops out of the
@@ -89,8 +94,10 @@ def evaluate(cand_dir, suite="quick", mode="both", ops="", rounds=11, verify_see
     (default 6 h), re-reading the node list each time, instead of being
     returned as a failed candidate."""
     t0, attempt = time.time(), 0
+    cold = COLD_DEFAULT if cold is None else bool(cold)
+    rotate = ROTATE_DEFAULT if rotate is None else int(rotate)
     while True:
-        res = _evaluate_once(cand_dir, suite, mode, ops, rounds, verify_seed, label, timeout)
+        res = _evaluate_once(cand_dir, suite, mode, ops, rounds, verify_seed, label, timeout, cold, rotate)
         if not res.get("infra") or time.time() - t0 > INFRA_RETRY_S:
             return res
         wait = min(60 * 2 ** attempt, 1800)
@@ -101,10 +108,11 @@ def evaluate(cand_dir, suite="quick", mode="both", ops="", rounds=11, verify_see
 
 
 def _evaluate_once(cand_dir, suite, mode, ops, rounds, verify_seed, label,
-             timeout=None):
+             timeout=None, cold=COLD_DEFAULT, rotate=ROTATE_DEFAULT):
     t0 = time.time()
     cand_dir = Path(cand_dir)
-    res = {"cand": str(cand_dir), "suite": suite, "label": label, "status": None, "score": 0.0}
+    res = {"cand": str(cand_dir), "suite": suite, "label": label, "status": None, "score": 0.0,
+           "cold": cold, "rotate": rotate, "rounds": rounds}
     try:
         hdr, cfgs = candidate.load(cand_dir)
     except (candidate.CandidateError, ValueError, KeyError, json.JSONDecodeError) as e:
@@ -116,7 +124,7 @@ def _evaluate_once(cand_dir, suite, mode, ops, rounds, verify_seed, label,
     (job / "cand/configs.json").write_text(json.dumps(cfgs, indent=2))
     seed = random.randrange(1, 2 ** 31) if verify_seed is None else int(verify_seed)
     (job / "job.json").write_text(json.dumps({"mode": mode, "suite": suite, "ops": ops, "rounds": rounds,
-                                              "verify_seed": seed, "label": label,
+                                              "verify_seed": seed, "label": label, "cold": cold, "rotate": rotate,
                                               "timeout": timeout or config.RUN_TIMEOUT_S}))
     res["job"] = str(job)
     res["configs"] = cfgs
@@ -216,7 +224,7 @@ def _finish(res, t0):
     LEDGER.parent.mkdir(parents=True, exist_ok=True)
     with open(LEDGER, "a") as f:
         f.write(json.dumps({k: res.get(k) for k in ("label", "cand", "job", "suite", "status", "score",
-                                                    "per_op", "seconds")}) + "\n")
+                                                    "per_op", "seconds", "cold", "rotate", "rounds")}) + "\n")
     return res
 
 
@@ -247,8 +255,9 @@ def summarize(res):
         L.append("CONFIG: " + "; ".join(f"{k}={v.get('desc', '').split(' ', 1)[-1]} wgs={v.get('wgs')}"
                                        for k, v in cd.items()))
         L.append(f"SCORE: {res['score']:.4f}x  (geomean over the routed cases of production/candidate time of the "
-                 f"six GEMMs, suite {res['suite']}, on {res.get('node')}.{res.get('tile')}; rowsN probe cases are "
-                 f"not scored)")
+                 f"six GEMMs, suite {res['suite']}, {res.get('rounds')} A/B rounds, "
+                 f"{'cold operands (rotated past L2, as in training)' if res.get('cold') else 'warm operands'}, "
+                 f"on {res.get('node')}.{res.get('tile')}; rowsN probe cases are not scored)")
         for name, c in res["per_case"].items():
             L.append(f"{'probe' if c.get('probe') else 'case'} {name}: six GEMMs base {c['base_ms']:.4f} ms, "
                      f"cand {c['cand_ms']:.4f} ms -> {c['speedup']:.3f}x")

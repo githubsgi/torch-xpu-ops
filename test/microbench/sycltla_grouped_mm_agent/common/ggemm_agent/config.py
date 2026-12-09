@@ -15,6 +15,12 @@ GGEMM_BUILDS_PER_NODE concurrent icpx builds/node   default 16
 GGEMM_ONEAPI_MODULES "<module use dir>:<module>"    default the dle 2026.1.2.25 LKG
 GGEMM_PYTHON         python on the compute nodes    default ~/miniforge3/bin/python3
 GGEMM_AOT_DEVICE     ocloc device                   default pvc
+GGEMM_KERNEL_SRC     directory holding the kernel sources that are tuned
+                     (grouped_mm_kernel_impl.h, grouped_mm_kernels.h,
+                     grouped_mm_util.cpp, grouped_mm_{m,k}_{bf16,fp16}.cpp);
+                     default: the standalone kit
+                     ~/ANL/distributed/kernels/sycltla_grouped_mm/include/ATen/native/xpu/grouped_mm/sycltla
+                     if it exists, else this checkout's src/ATen/native/xpu/grouped_mm/sycltla
 """
 
 import os
@@ -24,7 +30,16 @@ HOME = Path.home()
 COMMON_DIR = Path(__file__).resolve().parent.parent        # .../sycltla_grouped_mm_agent/common
 AGENT_DIR = COMMON_DIR.parent                              # .../sycltla_grouped_mm_agent
 REPO_DIR = AGENT_DIR.parent.parent.parent                  # torch-xpu-ops checkout
-SRC_DIR = REPO_DIR / "src/ATen/native/xpu/grouped_mm/sycltla"
+STANDALONE_KIT = HOME / "ANL/distributed/kernels/sycltla_grouped_mm"
+_kernel_src = os.environ.get("GGEMM_KERNEL_SRC")
+if _kernel_src:
+    SRC_DIR = Path(_kernel_src).resolve()
+elif (STANDALONE_KIT / "include/ATen/native/xpu/grouped_mm/sycltla/grouped_mm_kernel_impl.h").exists():
+    SRC_DIR = STANDALONE_KIT / "include/ATen/native/xpu/grouped_mm/sycltla"
+else:
+    SRC_DIR = REPO_DIR / "src/ATen/native/xpu/grouped_mm/sycltla"
+# include root for `#include <ATen/native/xpu/grouped_mm/sycltla/...>` (the kit's include/ or the repo's src/)
+SRC_INCLUDE_ROOT = SRC_DIR.parents[4]
 TUNER_DIR = REPO_DIR / "test/microbench/sycltla_grouped_mm_tune"
 EVAL_DIR = COMMON_DIR / "eval"
 PROD_HEADER = SRC_DIR / "grouped_mm_kernel_impl.h"

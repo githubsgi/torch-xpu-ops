@@ -1,5 +1,10 @@
 # Agent loops for the SYCL-TLA grouped GEMM
 
+> **2026-12 (branch `ggemm-agent/standalone`):** the three-harness league is superseded by a single
+> Kernel Forge loop that takes the kernel from the standalone kit, scores with cold operands on a
+> screen -> search -> all ladder, runs LLM sessions off the GPU critical path, and ends in
+> `ggemm-promote`. See [STANDALONE_LOOP.md](STANDALONE_LOOP.md).
+
 Agentic kernel optimization of the `torch._grouped_mm` XPU kernels in
 `src/ATen/native/xpu/grouped_mm/sycltla/` (persistent SYCL-TLA grouped GEMM,
 Intel PVC), without PyTorch. Three harnesses, ported from published GPU-kernel
