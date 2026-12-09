@@ -67,12 +67,20 @@ def publish_once(a, state):
     if not (wd / "tree.json").exists():
         return 0
     t = Tree.load(wd)
+    # Scores are vs production. With --start-from the root (seed) may itself differ from
+    # production on the final suite, so a win must beat BOTH --min and the root's own full
+    # score by the same margin (the root's full_eval comes from the loop's final phase).
+    root_fe = t.nodes[t.root].full_eval or {}
+    root_full = root_fe.get("score") if root_fe.get("status") == "ok" and root_fe.get("suite") == a.final_suite else None
+    thr = a.min if root_full is None else max(a.min, root_full * a.min)
+    state["root_full"] = root_full
+    state["threshold"] = thr
     wins = []
     for n in t.nodes.values():
         fe = n.full_eval
         if n.id == t.root or not fe or fe.get("status") != "ok" or fe.get("suite") != a.final_suite:
             continue
-        if fe["score"] >= a.min and n.id not in state["published"]:
+        if fe["score"] >= thr and n.id not in state["published"]:
             wins.append(n)
     if not wins:
         return 0
@@ -89,6 +97,8 @@ def publish_once(a, state):
     if (wd / "report.md").exists():
         shutil.copy(wd / "report.md", res_dir / "report.md")
     summary = ["# Published winners of run " + run, "", f"source {wd}", "",
+               f"scores are vs production; the tree root (seed) measures {root_full} on `{a.final_suite}`, "
+               f"publish threshold {thr:.4f}", "",
                "| node | full (`all`, cold, 11 rounds) | search | note |", "|---|---|---|---|"]
     for nid, v in sorted(state["published"].items(), key=lambda x: -x[1]["score"]):
         summary.append(f"| {nid} | {v['score']:.4f} | {v['search_score']:.4f} | {t.nodes[nid].notes[:120].replace('|', '/')} |")
