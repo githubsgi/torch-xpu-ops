@@ -57,6 +57,16 @@ nodes' driver 1.6.33578. The harness always compiled on compute nodes (build slo
 `ggemm-promote` now does the same for the kit build, the check and the bundle. Use the login
 node for syntax checks and timing comparisons only.
 
+## Root the tree at the extended seed header
+
+The production header (v4) reads only `kBarrierEvery` / `kSkipIdleSg`; the `cache_a`,
+`cache_b`, `cache_pf` and `grf` knobs are silent no-ops with it, and `grf: 128` with 64
+sub-groups fails to launch ("work-items in a work-group cannot exceed 512": the launch is
+hard-wired to GRF-256). A first run of 2026-12-09 rooted at production spent its cache-hint
+mutations measuring noise (one "1.025x" cache_b node was 1.0006x on `all`). Always pass
+`--start-from kernel_forge/seeds/v4_knobs` (same kernel, Cfg-driven cache hints and GRF
+mode) when `--all-knobs` or any cache/GRF knob is in play.
+
 ## Running it
 
 ```bash
@@ -72,6 +82,7 @@ common/bin/ggemm-eval init /tmp/cand && common/bin/ggemm-eval run /tmp/cand --su
 
 # the loop: 4 nodes x 12 tiles -> 48 workers; 4 Claude sessions at once, 3 variants each
 ~/miniforge3/bin/python3 -m kernel_forge.mcts --workdir $GGEMM_AGENT_RUNS/standalone_loop/kf1 \
+    --start-from kernel_forge/seeds/v4_knobs --all-knobs \
     --iterations 400 --workers 48 --llm-concurrency 4 --variants 3 --knob-ratio 0.3 \
     --model opus --max-llm-usd 60 --max-wall-min 480
 
