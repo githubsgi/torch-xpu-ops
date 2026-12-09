@@ -1,0 +1,7 @@
+# Published winners of run standalone-20261209
+
+source /mnt/aimod/subratag/ggemm_agent_runs/standalone_loop/kf_run2
+
+| node | full (`all`, cold, 11 rounds) | search | note |
+|---|---|---|---|
+| n106 | 1.0142 | 1.0136 | knob cache_a on k_grouped: 256x256x16 sg8x4 pf3 wgs0 -> 256x256x16 sg8x4 pf3 wgs0 ca2 |
