@@ -636,6 +636,9 @@ def main(argv=None):
     ap.add_argument("--variants", type=int, default=1,
                     help="kernel variants asked from one Claude session (variants/vN/), each becomes a child")
     ap.add_argument("--knob-ratio", type=float, default=0.3, help="fraction of expansions that are knob mutations")
+    ap.add_argument("--all-knobs", action="store_true",
+                    help="mutate every knob value incl. the ones measured as losing warm (.uc hints, L3-only "
+                         "prefetch, GRF-128)")
     ap.add_argument("--model", default=os.environ.get("GGEMM_LLM_MODEL", "opus"))
     ap.add_argument("--max-llm-usd", type=float, default=50.0, help="LLM budget; knobs only afterwards")
     ap.add_argument("--llm-call-usd", type=float, default=4.0, help="cap of one claude session")
@@ -675,6 +678,8 @@ def main(argv=None):
         ap.error("--workers must be <= 48")
     if a.llm_concurrency < 1 or a.variants < 1:
         ap.error("--llm-concurrency and --variants must be >= 1")
+    if a.all_knobs:
+        knobs.enable_all()
     f = Forge(a)
     if a.report_only:
         from .report import write_report

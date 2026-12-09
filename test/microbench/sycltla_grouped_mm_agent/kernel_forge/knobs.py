@@ -41,6 +41,19 @@ ASPECT_WEIGHT = {"tile": 0.22, "sg": 0.10, "prefetch": 0.16, "tile_k": 0.10, "wg
 ASPECT_KINDS = {"skip_idle": ("m_rowB", "m_colB")}
 
 
+def enable_all():
+    """Explore every knob value, including the ones measured as losing on the v4 baseline
+    (.uc.* cache hints, L3-only prefetch, GRF-128): `kernel_forge.mcts --all-knobs`. Under cold
+    operands (the standalone loop's default) the cache-hint picture may differ from the warm
+    measurements, so they are worth re-testing."""
+    global CACHE, CACHE_PF, GRF
+    CACHE = (0, 1, 2, 3, 4)
+    CACHE_PF = (0, 1)
+    GRF = (128, 256)
+    ASPECT_WEIGHT.update({"cache_pf": 0.04, "grf": 0.06, "cache_a": 0.09, "cache_b": 0.09,
+                          "tile": 0.18, "prefetch": 0.14})
+
+
 def max_sgs(grf):
     """Hardware threads per Xe core: 32 in GRF-256 mode, 64 in GRF-128 mode."""
     return 32 if grf == 256 else 64
