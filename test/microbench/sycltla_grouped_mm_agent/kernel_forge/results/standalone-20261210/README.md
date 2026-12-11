@@ -7,6 +7,7 @@ scores are vs production; the tree root (seed) measures 1.0002330253248581 on `a
 | node | full (`all`, cold, 11 rounds) | search | note |
 |---|---|---|---|
 | n106 | 1.0142 | 1.0136 | knob cache_a on k_grouped: 256x256x16 sg8x4 pf3 wgs0 -> 256x256x16 sg8x4 pf3 wgs0 ca2 |
+| n12924 | 1.0135 | 1.0114 | knob sg on m_rowB: 256x256x32 sg8x4 pf3 wgs0 be2 si -> 256x256x32 sg4x8 pf3 wgs0 be2 si |
 | n5927 | 1.0129 | 1.0121 | knob sg on k_grouped: 256x256x32 sg4x8 pf3 wgs0 cb1 -> 256x256x32 sg8x4 pf3 wgs0 cb1 |
 | n9693 | 1.0129 | 1.0110 | knob cache_a on m_rowB: 256x256x32 sg4x8 pf3 wgs0 be2 si -> 256x256x32 sg4x8 pf3 wgs0 be2 si ca2 |
 | n12438v2 | 1.0118 | 1.0142 | The M-grouped kernel now passes `kStoreChains` and `kDeferLastWait` through to `gemm_tile`, and `m_rowB` and `m_colB` tu |
