@@ -1,0 +1,369 @@
+{
+ "id": "n13994v3",
+ "parent": "n13407v3",
+ "children": [],
+ "depth": 7,
+ "visits": 1,
+ "action": "llm",
+ "notes": "In the M-grouped (fwd and dX) kernel, a group's last M tile with at most 128 rows now runs as a 128x256 tile over all 32 sub-groups, so each sub-group's slab is half as tall. Before, the sub-groups below the last row just sat idle while the rest did full-height work, so these tiles should take about half the time; the decision is made on the device from `offs` only. It does nothing on tp4ep4 (171\u2013208 rows per expert); it should help ragged remainders on EP8/671b and tp8ep8 if that case really has \u2264128-row experts (I guessed that, I couldn't check it). It adds one more compiled copy of the tile routine, which could add a little to the instruction-fetch stalls.",
+ "auto_change": "no config change; header +46/-0 lines",
+ "chash": "5b407af473c8a956",
+ "score": 1.0122061115129888,
+ "eval": {
+  "status": "ok",
+  "score": 1.0122061115129888,
+  "suite": "search",
+  "per_op": {
+   "w13_fwd": 1.063689520426781,
+   "w2_fwd": 0.999367213910353,
+   "w13_dX": 1.0043777518164505,
+   "w2_dX": 0.997107338603377,
+   "w13_dW": 0.9973556501064728,
+   "w2_dW": 1.0187779344276051
+  },
+  "per_case": {
+   "tp4ep4_uniform": {
+    "speedup": 1.002,
+    "probe": false
+   },
+   "tp8ep8_uniform": {
+    "speedup": 1.0068,
+    "probe": false
+   },
+   "ep8_uniform": {
+    "speedup": 1.0046,
+    "probe": false
+   },
+   "671b_tp8ep32_uniform": {
+    "speedup": 1.048,
+    "probe": false
+   },
+   "671b_tp8ep32_t1024_uniform": {
+    "speedup": 1.0005,
+    "probe": false
+   }
+  },
+  "tflops": {
+   "tp4ep4_uniform/w13_fwd": 110.8,
+   "tp4ep4_uniform/w2_fwd": 99.5,
+   "tp4ep4_uniform/w13_dX": 115.6,
+   "tp4ep4_uniform/w2_dX": 109.0,
+   "tp4ep4_uniform/w13_dW": 96.5,
+   "tp4ep4_uniform/w2_dW": 89.4,
+   "tp8ep8_uniform/w13_fwd": 97.2,
+   "tp8ep8_uniform/w2_fwd": 83.8,
+   "tp8ep8_uniform/w13_dX": 102.9,
+   "tp8ep8_uniform/w2_dX": 104.4,
+   "tp8ep8_uniform/w13_dW": 99.3,
+   "tp8ep8_uniform/w2_dW": 90.3,
+   "ep8_uniform/w13_fwd": 157.7,
+   "ep8_uniform/w2_fwd": 151.2,
+   "ep8_uniform/w13_dX": 163.8,
+   "ep8_uniform/w2_dX": 153.9,
+   "ep8_uniform/w13_dW": 153.3,
+   "ep8_uniform/w2_dW": 144.2,
+   "671b_tp8ep32_uniform/w13_fwd": 149.8,
+   "671b_tp8ep32_uniform/w2_fwd": 137.8,
+   "671b_tp8ep32_uniform/w13_dX": 147.9,
+   "671b_tp8ep32_uniform/w2_dX": 139.7,
+   "671b_tp8ep32_uniform/w13_dW": 130.3,
+   "671b_tp8ep32_uniform/w2_dW": 114.0,
+   "671b_tp8ep32_t1024_uniform/w13_fwd": 143.4,
+   "671b_tp8ep32_t1024_uniform/w2_fwd": 147.4,
+   "671b_tp8ep32_t1024_uniform/w13_dX": 158.0,
+   "671b_tp8ep32_t1024_uniform/w2_dX": 148.7,
+   "671b_tp8ep32_t1024_uniform/w13_dW": 143.0,
+   "671b_tp8ep32_t1024_uniform/w2_dW": 139.6
+  },
+  "seconds": 10.5,
+  "job": "/mnt/aimod/subratag/ggemm_agent_runs/jobs/20261211-041920-b19464-kf-a13994v3",
+  "node": "x1001c2s3b0n0",
+  "spills": [
+   "spilled around 2"
+  ],
+  "screened": false,
+  "rounds": 5,
+  "cold": true
+ },
+ "created": 1796991639.5804713,
+ "cost_usd": 0.38790166666666664,
+ "repairs": 0,
+ "seconds": 487.9,
+ "full_eval": {
+  "status": "ok",
+  "score": 1.011502180283859,
+  "suite": "all",
+  "per_op": {
+   "w13_fwd": 1.04163786740404,
+   "w2_fwd": 1.011376048984747,
+   "w13_dX": 0.9973188920330045,
+   "w2_dX": 1.0006030187221184,
+   "w13_dW": 1.0064413437342716,
+   "w2_dW": 1.002463834406303
+  },
+  "per_case": {
+   "tp4ep4_uniform": {
+    "speedup": 0.9981,
+    "probe": false
+   },
+   "tp4ep4_balanced": {
+    "speedup": 1.0081,
+    "probe": false
+   },
+   "tp4ep4_hot": {
+    "speedup": 1.0026,
+    "probe": false
+   },
+   "tp4ep4_sparse": {
+    "speedup": 0.9911,
+    "probe": false
+   },
+   "tp4ep4_rows64": {
+    "speedup": 1.0017,
+    "probe": true
+   },
+   "tp4ep4_rows8": {
+    "speedup": 1.0154,
+    "probe": true
+   },
+   "tp8ep8_uniform": {
+    "speedup": 0.9976,
+    "probe": false
+   },
+   "tp8ep8_balanced": {
+    "speedup": 1.0053,
+    "probe": false
+   },
+   "tp8ep8_hot": {
+    "speedup": 1.0175,
+    "probe": false
+   },
+   "tp8ep8_sparse": {
+    "speedup": 1.0193,
+    "probe": false
+   },
+   "tp8ep8_rows64": {
+    "speedup": 1.0227,
+    "probe": true
+   },
+   "ep8_uniform": {
+    "speedup": 1.0108,
+    "probe": false
+   },
+   "ep8_balanced": {
+    "speedup": 1.0114,
+    "probe": false
+   },
+   "ep8_hot": {
+    "speedup": 1.0131,
+    "probe": false
+   },
+   "ep8_rows1024": {
+    "speedup": 1.0183,
+    "probe": true
+   },
+   "671b_tp8ep32_uniform": {
+    "speedup": 1.0161,
+    "probe": false
+   },
+   "671b_tp8ep32_balanced": {
+    "speedup": 1.014,
+    "probe": false
+   },
+   "671b_tp8ep32_hot": {
+    "speedup": 1.0224,
+    "probe": false
+   },
+   "671b_tp8ep32_sparse": {
+    "speedup": 1.0163,
+    "probe": false
+   },
+   "671b_tp8ep32_rows128": {
+    "speedup": 0.994,
+    "probe": true
+   },
+   "671b_tp8ep32_rows2048": {
+    "speedup": 1.0262,
+    "probe": true
+   },
+   "671b_tp8ep32_t1024_uniform": {
+    "speedup": 1.0189,
+    "probe": false
+   },
+   "671b_tp8ep32_t1024_hot": {
+    "speedup": 1.0155,
+    "probe": false
+   },
+   "671b_tp8ep32_t1344_uniform": {
+    "speedup": 1.0182,
+    "probe": false
+   },
+   "671b_tp8ep32_t2048_uniform": {
+    "speedup": 1.023,
+    "probe": false
+   }
+  },
+  "tflops": {
+   "tp4ep4_uniform/w13_fwd": 108.2,
+   "tp4ep4_uniform/w2_fwd": 95.2,
+   "tp4ep4_uniform/w13_dX": 107.4,
+   "tp4ep4_uniform/w2_dX": 100.0,
+   "tp4ep4_uniform/w13_dW": 89.7,
+   "tp4ep4_uniform/w2_dW": 83.2,
+   "tp4ep4_balanced/w13_fwd": 104.6,
+   "tp4ep4_balanced/w2_fwd": 96.6,
+   "tp4ep4_balanced/w13_dX": 108.6,
+   "tp4ep4_balanced/w2_dX": 106.0,
+   "tp4ep4_balanced/w13_dW": 90.5,
+   "tp4ep4_balanced/w2_dW": 84.3,
+   "tp4ep4_hot/w13_fwd": 114.8,
+   "tp4ep4_hot/w2_fwd": 104.4,
+   "tp4ep4_hot/w13_dX": 117.0,
+   "tp4ep4_hot/w2_dX": 110.9,
+   "tp4ep4_hot/w13_dW": 101.2,
+   "tp4ep4_hot/w2_dW": 94.3,
+   "tp4ep4_sparse/w13_fwd": 94.1,
+   "tp4ep4_sparse/w2_fwd": 80.0,
+   "tp4ep4_sparse/w13_dX": 97.1,
+   "tp4ep4_sparse/w2_dX": 95.9,
+   "tp4ep4_sparse/w13_dW": 64.8,
+   "tp4ep4_sparse/w2_dW": 62.1,
+   "tp4ep4_rows64/w13_fwd": 43.4,
+   "tp4ep4_rows64/w2_fwd": 41.2,
+   "tp4ep4_rows64/w13_dX": 47.6,
+   "tp4ep4_rows64/w2_dX": 46.1,
+   "tp4ep4_rows64/w13_dW": 47.6,
+   "tp4ep4_rows64/w2_dW": 45.9,
+   "tp4ep4_rows8/w13_fwd": 5.8,
+   "tp4ep4_rows8/w2_fwd": 5.6,
+   "tp4ep4_rows8/w13_dX": 6.8,
+   "tp4ep4_rows8/w2_dX": 6.4,
+   "tp4ep4_rows8/w13_dW": 7.9,
+   "tp4ep4_rows8/w2_dW": 7.4,
+   "tp8ep8_uniform/w13_fwd": 92.9,
+   "tp8ep8_uniform/w2_fwd": 81.2,
+   "tp8ep8_uniform/w13_dX": 98.2,
+   "tp8ep8_uniform/w2_dX": 97.2,
+   "tp8ep8_uniform/w13_dW": 87.7,
+   "tp8ep8_uniform/w2_dW": 81.1,
+   "tp8ep8_balanced/w13_fwd": 99.5,
+   "tp8ep8_balanced/w2_fwd": 81.1,
+   "tp8ep8_balanced/w13_dX": 99.7,
+   "tp8ep8_balanced/w2_dX": 103.5,
+   "tp8ep8_balanced/w13_dW": 90.3,
+   "tp8ep8_balanced/w2_dW": 82.1,
+   "tp8ep8_hot/w13_fwd": 127.1,
+   "tp8ep8_hot/w2_fwd": 107.8,
+   "tp8ep8_hot/w13_dX": 122.8,
+   "tp8ep8_hot/w2_dX": 114.8,
+   "tp8ep8_hot/w13_dW": 109.4,
+   "tp8ep8_hot/w2_dW": 101.5,
+   "tp8ep8_sparse/w13_fwd": 93.6,
+   "tp8ep8_sparse/w2_fwd": 78.3,
+   "tp8ep8_sparse/w13_dX": 90.9,
+   "tp8ep8_sparse/w2_dX": 76.9,
+   "tp8ep8_sparse/w13_dW": 64.5,
+   "tp8ep8_sparse/w2_dW": 58.8,
+   "tp8ep8_rows64/w13_fwd": 43.3,
+   "tp8ep8_rows64/w2_fwd": 36.6,
+   "tp8ep8_rows64/w13_dX": 44.1,
+   "tp8ep8_rows64/w2_dX": 44.4,
+   "tp8ep8_rows64/w13_dW": 48.1,
+   "tp8ep8_rows64/w2_dW": 43.7,
+   "ep8_uniform/w13_fwd": 148.7,
+   "ep8_uniform/w2_fwd": 142.6,
+   "ep8_uniform/w13_dX": 155.2,
+   "ep8_uniform/w2_dX": 145.7,
+   "ep8_uniform/w13_dW": 146.3,
+   "ep8_uniform/w2_dW": 136.9,
+   "ep8_balanced/w13_fwd": 149.3,
+   "ep8_balanced/w2_fwd": 143.1,
+   "ep8_balanced/w13_dX": 156.2,
+   "ep8_balanced/w2_dX": 146.1,
+   "ep8_balanced/w13_dW": 146.0,
+   "ep8_balanced/w2_dW": 137.2,
+   "ep8_hot/w13_fwd": 140.8,
+   "ep8_hot/w2_fwd": 141.3,
+   "ep8_hot/w13_dX": 146.6,
+   "ep8_hot/w2_dX": 138.0,
+   "ep8_hot/w13_dW": 136.8,
+   "ep8_hot/w2_dW": 134.5,
+   "ep8_rows1024/w13_fwd": 140.3,
+   "ep8_rows1024/w2_fwd": 135.1,
+   "ep8_rows1024/w13_dX": 147.2,
+   "ep8_rows1024/w2_dX": 136.6,
+   "ep8_rows1024/w13_dW": 134.6,
+   "ep8_rows1024/w2_dW": 124.3,
+   "671b_tp8ep32_uniform/w13_fwd": 125.6,
+   "671b_tp8ep32_uniform/w2_fwd": 130.3,
+   "671b_tp8ep32_uniform/w13_dX": 139.7,
+   "671b_tp8ep32_uniform/w2_dX": 133.5,
+   "671b_tp8ep32_uniform/w13_dW": 122.9,
+   "671b_tp8ep32_uniform/w2_dW": 109.8,
+   "671b_tp8ep32_balanced/w13_fwd": 132.0,
+   "671b_tp8ep32_balanced/w2_fwd": 141.7,
+   "671b_tp8ep32_balanced/w13_dX": 150.8,
+   "671b_tp8ep32_balanced/w2_dX": 137.9,
+   "671b_tp8ep32_balanced/w13_dW": 123.2,
+   "671b_tp8ep32_balanced/w2_dW": 111.5,
+   "671b_tp8ep32_hot/w13_fwd": 138.6,
+   "671b_tp8ep32_hot/w2_fwd": 146.8,
+   "671b_tp8ep32_hot/w13_dX": 155.7,
+   "671b_tp8ep32_hot/w2_dX": 142.4,
+   "671b_tp8ep32_hot/w13_dW": 145.0,
+   "671b_tp8ep32_hot/w2_dW": 133.6,
+   "671b_tp8ep32_sparse/w13_fwd": 125.4,
+   "671b_tp8ep32_sparse/w2_fwd": 127.9,
+   "671b_tp8ep32_sparse/w13_dX": 136.9,
+   "671b_tp8ep32_sparse/w2_dX": 121.7,
+   "671b_tp8ep32_sparse/w13_dW": 102.5,
+   "671b_tp8ep32_sparse/w2_dW": 94.7,
+   "671b_tp8ep32_rows128/w13_fwd": 79.3,
+   "671b_tp8ep32_rows128/w2_fwd": 81.5,
+   "671b_tp8ep32_rows128/w13_dX": 92.2,
+   "671b_tp8ep32_rows128/w2_dX": 78.9,
+   "671b_tp8ep32_rows128/w13_dW": 79.0,
+   "671b_tp8ep32_rows128/w2_dW": 67.5,
+   "671b_tp8ep32_rows2048/w13_fwd": 139.3,
+   "671b_tp8ep32_rows2048/w2_fwd": 138.9,
+   "671b_tp8ep32_rows2048/w13_dX": 146.2,
+   "671b_tp8ep32_rows2048/w2_dX": 148.8,
+   "671b_tp8ep32_rows2048/w13_dW": 143.7,
+   "671b_tp8ep32_rows2048/w2_dW": 140.9,
+   "671b_tp8ep32_t1024_uniform/w13_fwd": 135.5,
+   "671b_tp8ep32_t1024_uniform/w2_fwd": 139.9,
+   "671b_tp8ep32_t1024_uniform/w13_dX": 150.1,
+   "671b_tp8ep32_t1024_uniform/w2_dX": 140.5,
+   "671b_tp8ep32_t1024_uniform/w13_dW": 135.9,
+   "671b_tp8ep32_t1024_uniform/w2_dW": 131.8,
+   "671b_tp8ep32_t1024_hot/w13_fwd": 132.1,
+   "671b_tp8ep32_t1024_hot/w2_fwd": 148.3,
+   "671b_tp8ep32_t1024_hot/w13_dX": 145.8,
+   "671b_tp8ep32_t1024_hot/w2_dX": 138.7,
+   "671b_tp8ep32_t1024_hot/w13_dW": 142.2,
+   "671b_tp8ep32_t1024_hot/w2_dW": 137.7,
+   "671b_tp8ep32_t1344_uniform/w13_fwd": 135.7,
+   "671b_tp8ep32_t1344_uniform/w2_fwd": 138.7,
+   "671b_tp8ep32_t1344_uniform/w13_dX": 148.2,
+   "671b_tp8ep32_t1344_uniform/w2_dX": 145.7,
+   "671b_tp8ep32_t1344_uniform/w13_dW": 139.3,
+   "671b_tp8ep32_t1344_uniform/w2_dW": 137.7,
+   "671b_tp8ep32_t2048_uniform/w13_fwd": 144.7,
+   "671b_tp8ep32_t2048_uniform/w2_fwd": 146.5,
+   "671b_tp8ep32_t2048_uniform/w13_dX": 155.7,
+   "671b_tp8ep32_t2048_uniform/w2_dX": 153.2,
+   "671b_tp8ep32_t2048_uniform/w13_dW": 143.7,
+   "671b_tp8ep32_t2048_uniform/w2_dW": 141.2
+  },
+  "seconds": 90.2,
+  "job": "/mnt/aimod/subratag/ggemm_agent_runs/jobs/20261211-042039-7bde10-kf-promo-n13994v3",
+  "node": "x1001c2s3b0n0",
+  "spills": [
+   "spilled around 2"
+  ],
+  "screened": false,
+  "rounds": 11,
+  "cold": true,
+  "text": "CANDIDATE: /mnt/aimod/subratag/ggemm_agent_runs/standalone_loop/kf_run2/nodes/n13994v3\nSTATUS: ok\nJOB: /mnt/aimod/subratag/ggemm_agent_runs/jobs/20261211-042039-7bde10-kf-promo-n13994v3\nBUILD: ok in 0.1 s; register spills: spilled around 2\nCORRECTNESS: PASS (28 hidden verification cases, full output vs fp32 reference, NaN sentinels around the output)\nCONFIG: m_rowB=256x256x32 sg4x8 pf3 be2 si wgs=56; m_colB=256x256x32 sg8x4 pf3 be2 si cb2 wgs=56; k_grouped=256x256x16 sg8x4 pf4 wgs=56\nSCORE: 1.0115x  (geomean over the routed cases of production/candidate time of the six GEMMs, suite all, 11 A/B rounds, cold operands (rotated past L2, as in training), on x1001c2s3b0n0.5; rowsN probe cases are not scored)\ncase tp4ep4_uniform: six GEMMs base 1.6174 ms, cand 1.6205 ms -> 0.998x\n   w13_fwd  base 0.3276 ms (108 TF)  cand 0.3258 ms (108 TF)  1.017x  (noise: IQR of paired ratios 0.011)\n   w2_fwd   base 0.1855 ms (95 TF)  cand 0.1852 ms (95 TF)  0.998x  (noise: IQR of paired ratios 0.009)\n   w13_dX   base 0.3259 ms (108 TF)  cand 0.3282 ms (107 TF)  0.994x  (noise: IQR of paired ratios 0.013)\n   w2_dX    base 0.1732 ms (102 TF)  cand 0.1763 ms (100 TF)  0.982x  (noise: IQR of paired ratios 0.014)\n   w13_dW   base 0.3927 ms (90 TF)  cand 0.3929 ms (90 TF)  1.001x  (noise: IQR of paired ratios 0.026)\n   w2_dW    base 0.2126 ms (83 TF)  cand 0.2120 ms (83 TF)  0.999x  (noise: IQR of paired ratios 0.023)\ncase tp4ep4_balanced: six GEMMs base 1.6306 ms, cand 1.6174 ms -> 1.008x\n   w13_fwd  base 0.3481 ms (102 TF)  cand 0.3388 ms (105 TF)  1.025x  (noise: IQR of paired ratios 0.028)\n   w2_fwd   base 0.1863 ms (95 TF)  cand 0.1835 ms (97 TF)  1.013x  (noise: IQR of paired ratios 0.016)\n   w13_dX   base 0.3246 ms (109 TF)  cand 0.3262 ms (109 TF)  0.995x  (noise: IQR of paired ratios 0.007)\n   w2_dX    base 0.1668 ms (106 TF)  cand 0.1671 ms (106 TF)  0.998x  (noise: IQR of paired ratios 0.020)\n   w13_dW   base 0.3935 ms (90 TF)  cand 0.3916 ms (90 TF)  1.009x  (noise: IQR of paired ratios 0.037)\n   w2_dW    base 0.2111 ms (84 TF)  cand 0.2102 ms (84 TF)  1.005x  (noise: IQR of paired ratios 0.025)\ncase tp4ep4_hot: six GEMMs base 2.1661 ms, cand 2.1606 ms -> 1.003x\n   w13_fwd  base 0.4656 ms (111 TF)  cand 0.4509 ms (115 TF)  1.033x  (noise: IQR of paired ratios 0.026)\n   w2_fwd   base 0.2442 ms (106 TF)  cand 0.2479 ms (104 TF)  0.985x  (noise: IQR of paired ratios 0.007)\n   w13_dX   base 0.4335 ms (119 TF)  cand 0.4422 ms (117 TF)  0.982x  (noise: IQR of paired ratios 0.010)\n   w2_dX    base 0.2320 ms (112 TF)  cand 0.2334 ms (111 TF)  0.997x  (noise: IQR of paired ratios 0.023)\n   w13_dW   base 0.5134 ms (101 TF)  cand 0.5116 ms (101 TF)  1.007x  (noise: IQR of paired ratios 0.012)\n   w2_dW    base 0.2774 ms (93 TF)  cand 0.2745 ms (94 TF)  1.003x  (noise: IQR of paired ratios 0.022)\ncase tp4ep4_sparse: six GEMMs base 0.9615 ms, cand 0.9702 ms -> 0.991x\n   w13_fwd  base 0.1876 ms (93 TF)  cand 0.1845 ms (94 TF)  1.021x  (noise: IQR of paired ratios 0.022)\n   w2_fwd   base 0.1029 ms (84 TF)  cand 0.1085 ms (80 TF)  0.942x  (noise: IQR of paired ratios 0.015)\n   w13_dX   base 0.1753 ms (99 TF)  cand 0.1788 ms (97 TF)  0.988x  (noise: IQR of paired ratios 0.038)\n   w2_dX    base 0.0894 ms (97 TF)  cand 0.0905 ms (96 TF)  0.989x  (noise: IQR of paired ratios 0.018)\n   w13_dW   base 0.2668 ms (65 TF)  cand 0.2679 ms (65 TF)  0.997x  (noise: IQR of paired ratios 0.008)\n   w2_dW    base 0.1395 ms (62 TF)  cand 0.1398 ms (62 TF)  1.003x  (noise: IQR of paired ratios 0.040)\nprobe tp4ep4_rows64: six GEMMs base 1.1706 ms, cand 1.1687 ms -> 1.002x\n   w13_fwd  base 0.2804 ms (42 TF)  cand 0.2721 ms (43 TF)  1.030x  (noise: IQR of paired ratios 0.010)\n   w2_fwd   base 0.1459 ms (40 TF)  cand 0.1435 ms (41 TF)  1.017x  (noise: IQR of paired ratios 0.015)\n   w13_dX   base 0.2421 ms (49 TF)  cand 0.2481 ms (48 TF)  0.976x  (noise: IQR of paired ratios 0.011)\n   w2_dX    base 0.1291 ms (46 TF)  cand 0.1281 ms (46 TF)  1.008x  (noise: IQR of paired ratios 0.007)\n   w13_dW   base 0.2448 ms (48 TF)  cand 0.2484 ms (48 TF)  0.988x  (noise: IQR of paired ratios 0.016)\n   w2_dW    base 0.1283 ms (46 TF)  cand 0.1286 ms (46 TF)  0.993x  (noise: IQR of paired ratios 0.038)\nprobe tp4ep4_rows8: six GEMMs base 1.0218 ms, cand 1.0063 ms -> 1.015x\n   w13_fwd  base 0.2617 ms (6 TF)  cand 0.2535 ms (6 TF)  1.030x  (noise: IQR of paired ratios 0.006)\n   w2_fwd   base 0.1368 ms (5 TF)  cand 0.1326 ms (6 TF)  1.033x  (noise: IQR of paired ratios 0.008)\n   w13_dX   base 0.2205 ms (7 TF)  cand 0.2180 ms (7 TF)  1.013x  (noise: IQR of paired ratios 0.009)\n   w2_dX    base 0.1173 ms (6 TF)  cand 0.1151 ms (6 TF)  1.019x  (noise: IQR of paired ratios 0.011)\n   w13_dW   base 0.1857 ms (8 TF)  cand 0.1877 ms (8 TF)  0.988x  (noise: IQR of paired ratios 0.013)\n   w2_dW    base 0.0997 ms (7 TF)  cand 0.0993 ms (7 TF)  1.004x  (noise: IQR of paired ratios 0.006)\ncase tp8ep8_uniform: six GEMMs base 0.8799 ms, cand 0.8820 ms -> 0.998x\n   w13_fwd  base 0.1910 ms (93 TF)  cand 0.1906 ms (93 TF)  1.004x  (noise: IQR of paired ratios 0.032)\n   w2_fwd   base 0.1047 ms (85 TF)  cand 0.1091 ms (81 TF)  0.960x  (noise: IQR of paired ratios 0.033)\n   w13_dX   base 0.1815 ms (98 TF)  cand 0.1804 ms (98 TF)  1.011x  (noise: IQR of paired ratios 0.032)\n   w2_dX    base 0.0901 ms (98 TF)  cand 0.0911 ms (97 TF)  0.984x  (noise: IQR of paired ratios 0.011)\n   w13_dW   base 0.2026 ms (87 TF)  cand 0.2018 ms (88 TF)  1.010x  (noise: IQR of paired ratios 0.026)\n   w2_dW    base 0.1101 ms (80 TF)  cand 0.1091 ms (81 TF)  1.008x  (noise: IQR of paired ratios 0.011)\ncase tp8ep8_balanced: six GEMMs base 0.8590 ms, cand 0.8545 ms -> 1.005x\n   w13_fwd  base 0.1845 ms (96 TF)  cand 0.1780 ms (100 TF)  1.036x  (noise: IQR of paired ratios 0.032)\n   w2_fwd   base 0.1033 ms (86 TF)  cand 0.1093 ms (81 TF)  0.956x  (noise: IQR of paired ratios 0.045)\n   w13_dX   base 0.1798 ms (99 TF)  cand 0.1776 ms (100 TF)  1.019x  (noise: IQR of paired ratios 0.025)\n   w2_dX    base 0.0852 ms (104 TF)  cand 0.0856 ms (104 TF)  0.991x  (noise: IQR of paired ratios 0.015)\n   w13_dW   base 0.1989 ms (89 TF)  cand 0.1962 ms (90 TF)  1.006x  (noise: IQR of paired ratios 0.022)\n   w2_dW    base 0.1074 ms (82 TF)  cand 0.1078 ms (82 TF)  1.017x  (noise: IQR of paired ratios 0.058)\ncase tp8ep8_hot: six GEMMs base 1.4610 ms, cand 1.4358 ms -> 1.018x\n   w13_fwd  base 0.3037 ms (121 TF)  cand 0.2892 ms (127 TF)  1.053x  (noise: IQR of paired ratios 0.036)\n   w2_fwd   base 0.1687 ms (109 TF)  cand 0.1705 ms (108 TF)  0.991x  (noise: IQR of paired ratios 0.017)\n   w13_dX   base 0.2977 ms (123 TF)  cand 0.2993 ms (123 TF)  0.993x  (noise: IQR of paired ratios 0.014)\n   w2_dX    base 0.1623 ms (113 TF)  cand 0.1600 ms (115 TF)  1.013x  (noise: IQR of paired ratios 0.029)\n   w13_dW   base 0.3465 ms (106 TF)  cand 0.3359 ms (109 TF)  1.018x  (noise: IQR of paired ratios 0.030)\n   w2_dW    base 0.1821 ms (101 TF)  cand 0.1810 ms (102 TF)  1.005x  (noise: IQR of paired ratios 0.015)\ncase tp8ep8_sparse: six GEMMs base 0.5221 ms, cand 0.5122 ms -> 1.019x\n   w13_fwd  base 0.0975 ms (90 TF)  cand 0.0934 ms (94 TF)  1.044x  (noise: IQR of paired ratios 0.021)\n   w2_fwd   base 0.0615 ms (71 TF)  cand 0.0558 ms (78 TF)  1.094x  (noise: IQR of paired ratios 0.046)\n   w13_dX   base 0.0961 ms (91 TF)  cand 0.0962 ms (91 TF)  0.994x  (noise: IQR of paired ratios 0.027)\n   w2_dX    base 0.0576 ms (76 TF)  cand 0.0569 ms (77 TF)  1.011x  (noise: IQR of paired ratios 0.048)\n   w13_dW   base 0.1355 ms (65 TF)  cand 0.1355 ms (65 TF)  1.007x  (noise: IQR of paired ratios 0.032)\n   w2_dW    base 0.0738 ms (59 TF)  cand 0.0743 ms (59 TF)  0.985x  (noise: IQR of paired ratios 0.022)\nprobe tp8ep8_rows64: six GEMMs base 0.6215 ms, cand 0.6077 ms -> 1.023x\n   w13_fwd  base 0.1415 ms (42 TF)  cand 0.1364 ms (43 TF)  1.037x  (noise: IQR of paired ratios 0.005)\n   w2_fwd   base 0.0824 ms (36 TF)  cand 0.0806 ms (37 TF)  1.021x  (noise: IQR of paired ratios 0.009)\n   w13_dX   base 0.1363 ms (43 TF)  cand 0.1339 ms (44 TF)  1.015x  (noise: IQR of paired ratios 0.024)\n   w2_dX    base 0.0684 ms (43 TF)  cand 0.0665 ms (44 TF)  1.023x  (noise: IQR of paired ratios 0.024)\n   w13_dW   base 0.1263 ms (47 TF)  cand 0.1227 ms (48 TF)  1.010x  (noise: IQR of paired ratios 0.027)\n   w2_dW    base 0.0666 ms (44 TF)  cand 0.0676 ms (44 TF)  0.986x  (noise: IQR of paired ratios 0.058)\ncase ep8_uniform: six GEMMs base 17.4773 ms, cand 17.2914 ms -> 1.011x\n   w13_fwd  base 3.8979 ms (145 TF)  cand 3.8013 ms (149 TF)  1.024x  (noise: IQR of paired ratios 0.016)\n   w2_fwd   base 2.0223 ms (140 TF)  cand 1.9819 ms (143 TF)  1.022x  (noise: IQR of paired ratios 0.022)\n   w13_dX   base 3.6370 ms (155 TF)  cand 3.6422 ms (155 TF)  0.999x  (noise: IQR of paired ratios 0.006)\n   w2_dX    base 1.9356 ms (146 TF)  cand 1.9388 ms (146 TF)  0.998x  (noise: IQR of paired ratios 0.008)\n   w13_dW   base 3.9186 ms (144 TF)  cand 3.8638 ms (146 TF)  1.014x  (noise: IQR of paired ratios 0.009)\n   w2_dW    base 2.0659 ms (137 TF)  cand 2.0634 ms (137 TF)  1.001x  (noise: IQR of paired ratios 0.014)\ncase ep8_balanced: six GEMMs base 17.4925 ms, cand 17.2953 ms -> 1.011x\n   w13_fwd  base 3.9064 ms (145 TF)  cand 3.7960 ms (149 TF)  1.028x  (noise: IQR of paired ratios 0.009)\n   w2_fwd   base 2.0093 ms (141 TF)  cand 1.9811 ms (143 TF)  1.014x  (noise: IQR of paired ratios 0.017)\n   w13_dX   base 3.6473 ms (155 TF)  cand 3.6300 ms (156 TF)  1.002x  (noise: IQR of paired ratios 0.011)\n   w2_dX    base 1.9284 ms (147 TF)  cand 1.9400 ms (146 TF)  0.994x  (noise: IQR of paired ratios 0.016)\n   w13_dW   base 3.9281 ms (144 TF)  cand 3.8823 ms (146 TF)  1.013x  (noise: IQR of paired ratios 0.008)\n   w2_dW    base 2.0731 ms (137 TF)  cand 2.0659 ms (137 TF)  1.005x  (noise: IQR of paired ratios 0.009)\ncase ep8_hot: six GEMMs base 38.2006 ms, cand 37.7060 ms -> 1.013x\n   w13_fwd  base 8.5934 ms (137 TF)  cand 8.3390 ms (141 TF)  1.030x  (noise: IQR of paired ratios 0.007)\n   w2_fwd   base 4.2772 ms (137 TF)  cand 4.1536 ms (141 TF)  1.028x  (noise: IQR of paired ratios 0.013)\n   w13_dX   base 8.0144 ms (147 TF)  cand 8.0119 ms (147 TF)  1.000x  (noise: IQR of paired ratios 0.006)\n   w2_dX    base 4.2457 ms (138 TF)  cand 4.2533 ms (138 TF)  0.999x  (noise: IQR of paired ratios 0.010)\n   w13_dW   base 8.6527 ms (136 TF)  cand 8.5832 ms (137 TF)  1.008x  (noise: IQR of paired ratios 0.003)\n   w2_dW    base 4.4171 ms (133 TF)  cand 4.3650 ms (134 TF)  1.011x  (noise: IQR of paired ratios 0.015)\nprobe ep8_rows1024: six GEMMs base 3.1498 ms, cand 3.0932 ms -> 1.018x\n   w13_fwd  base 0.6920 ms (137 TF)  cand 0.6735 ms (140 TF)  1.032x  (noise: IQR of paired ratios 0.009)\n   w2_fwd   base 0.3669 ms (129 TF)  cand 0.3497 ms (135 TF)  1.052x  (noise: IQR of paired ratios 0.037)\n   w13_dX   base 0.6376 ms (148 TF)  cand 0.6421 ms (147 TF)  0.995x  (noise: IQR of paired ratios 0.024)\n   w2_dX    base 0.3440 ms (137 TF)  cand 0.3459 ms (137 TF)  0.995x  (noise: IQR of paired ratios 0.014)\n   w13_dW   base 0.7264 ms (130 TF)  cand 0.7019 ms (135 TF)  1.026x  (noise: IQR of paired ratios 0.033)\n   w2_dW    base 0.3830 ms (123 TF)  cand 0.3801 ms (124 TF)  1.006x  (noise: IQR of paired ratios 0.015)\ncase 671b_tp8ep32_uniform: six GEMMs base 8.6723 ms, cand 8.5347 ms -> 1.016x\n   w13_fwd  base 2.0208 ms (119 TF)  cand 1.9200 ms (126 TF)  1.053x  (noise: IQR of paired ratios 0.023)\n   w2_fwd   base 0.9502 ms (127 TF)  cand 0.9253 ms (130 TF)  1.030x  (noise: IQR of paired ratios 0.012)\n   w13_dX   base 1.7250 ms (140 TF)  cand 1.7260 ms (140 TF)  0.995x  (noise: IQR of paired ratios 0.008)\n   w2_dX    base 0.9028 ms (134 TF)  cand 0.9032 ms (133 TF)  0.997x  (noise: IQR of paired ratios 0.015)\n   w13_dW   base 1.9815 ms (122 TF)  cand 1.9625 ms (123 TF)  1.010x  (noise: IQR of paired ratios 0.011)\n   w2_dW    base 1.0920 ms (110 TF)  cand 1.0978 ms (110 TF)  1.001x  (noise: IQR of paired ratios 0.013)\ncase 671b_tp8ep32_balanced: six GEMMs base 8.2845 ms, cand 8.1705 ms -> 1.014x\n   w13_fwd  base 1.9104 ms (126 TF)  cand 1.8228 ms (132 TF)  1.049x  (noise: IQR of paired ratios 0.007)\n   w2_fwd   base 0.8798 ms (137 TF)  cand 0.8487 ms (142 TF)  1.038x  (noise: IQR of paired ratios 0.014)\n   w13_dX   base 1.5900 ms (151 TF)  cand 1.5948 ms (151 TF)  0.997x  (noise: IQR of paired ratios 0.008)\n   w2_dX    base 0.8741 ms (138 TF)  cand 0.8723 ms (138 TF)  1.003x  (noise: IQR of paired ratios 0.011)\n   w13_dW   base 1.9641 ms (122 TF)  cand 1.9529 ms (123 TF)  1.006x  (noise: IQR of paired ratios 0.007)\n   w2_dW    base 1.0661 ms (113 TF)  cand 1.0790 ms (111 TF)  0.990x  (noise: IQR of paired ratios 0.011)\ncase 671b_tp8ep32_hot: six GEMMs base 38.2195 ms, cand 37.3811 ms -> 1.022x\n   w13_fwd  base 9.2813 ms (129 TF)  cand 8.6456 ms (139 TF)  1.074x  (noise: IQR of paired ratios 0.003)\n   w2_fwd   base 4.2224 ms (142 TF)  cand 4.0827 ms (147 TF)  1.028x  (noise: IQR of paired ratios 0.008)\n   w13_dX   base 7.6996 ms (156 TF)  cand 7.6976 ms (156 TF)  1.001x  (noise: IQR of paired ratios 0.004)\n   w2_dX    base 4.1995 ms (143 TF)  cand 4.2069 ms (142 TF)  0.998x  (noise: IQR of paired ratios 0.007)\n   w13_dW   base 8.3239 ms (144 TF)  cand 8.2633 ms (145 TF)  1.008x  (noise: IQR of paired ratios 0.002)\n   w2_dW    base 4.4927 ms (133 TF)  cand 4.4849 ms (134 TF)  1.000x  (noise: IQR of paired ratios 0.009)\ncase 671b_tp8ep32_sparse: six GEMMs base 4.6525 ms, cand 4.5777 ms -> 1.016x\n   w13_fwd  base 1.0181 ms (117 TF)  cand 0.9528 ms (125 TF)  1.072x  (noise: IQR of paired ratios 0.062)\n   w2_fwd   base 0.4777 ms (125 TF)  cand 0.4667 ms (128 TF)  1.023x  (noise: IQR of paired ratios 0.019)\n   w13_dX   base 0.8655 ms (138 TF)  cand 0.8722 ms (137 TF)  0.992x  (noise: IQR of paired ratios 0.008)\n   w2_dX    base 0.4904 ms (122 TF)  cand 0.4908 ms (122 TF)  1.001x  (noise: IQR of paired ratios 0.022)\n   w13_dW   base 1.1694 ms (102 TF)  cand 1.1648 ms (103 TF)  1.006x  (noise: IQR of paired ratios 0.019)\n   w2_dW    base 0.6313 ms (95 TF)  cand 0.6304 ms (95 TF)  1.002x  (noise: IQR of paired ratios 0.018)\nprobe 671b_tp8ep32_rows128: six GEMMs base 3.3478 ms, cand 3.3680 ms -> 0.994x\n   w13_fwd  base 0.7496 ms (80 TF)  cand 0.7581 ms (79 TF)  0.985x  (noise: IQR of paired ratios 0.015)\n   w2_fwd   base 0.3580 ms (84 TF)  cand 0.3691 ms (81 TF)  0.967x  (noise: IQR of paired ratios 0.011)\n   w13_dX   base 0.6591 ms (91 TF)  cand 0.6524 ms (92 TF)  0.996x  (noise: IQR of paired ratios 0.039)\n   w2_dX    base 0.3833 ms (78 TF)  cand 0.3812 ms (79 TF)  1.010x  (noise: IQR of paired ratios 0.010)\n   w13_dW   base 0.7385 ms (81 TF)  cand 0.7616 ms (79 TF)  0.993x  (noise: IQR of paired ratios 0.045)\n   w2_dW    base 0.4592 ms (65 TF)  cand 0.4456 ms (67 TF)  1.021x  (noise: IQR of paired ratios 0.078)\nprobe 671b_tp8ep32_rows2048: six GEMMs base 31.0803 ms, cand 30.2878 ms -> 1.026x\n   w13_fwd  base 7.7129 ms (125 TF)  cand 6.9053 ms (139 TF)  1.119x  (noise: IQR of paired ratios 0.134)\n   w2_fwd   base 3.4848 ms (138 TF)  cand 3.4621 ms (139 TF)  1.010x  (noise: IQR of paired ratios 0.051)\n   w13_dX   base 6.2945 ms (153 TF)  cand 6.5786 ms (146 TF)  0.986x  (noise: IQR of paired ratios 0.057)\n   w2_dX    base 3.4210 ms (141 TF)  cand 3.2326 ms (149 TF)  1.010x  (noise: IQR of paired ratios 0.110)\n   w13_dW   base 6.7555 ms (142 TF)  cand 6.6946 ms (144 TF)  1.009x  (noise: IQR of paired ratios 0.006)\n   w2_dW    base 3.4115 ms (141 TF)  cand 3.4146 ms (141 TF)  1.002x  (noise: IQR of paired ratios 0.015)\ncase 671b_tp8ep32_t1024_uniform: six GEMMs base 15.7847 ms, cand 15.4927 ms -> 1.019x\n   w13_fwd  base 3.7327 ms (128 TF)  cand 3.5369 ms (136 TF)  1.054x  (noise: IQR of paired ratios 0.027)\n   w2_fwd   base 1.7499 ms (137 TF)  cand 1.7129 ms (140 TF)  1.022x  (noise: IQR of paired ratios 0.004)\n   w13_dX   base 3.2142 ms (149 TF)  cand 3.1931 ms (150 TF)  1.002x  (noise: IQR of paired ratios 0.011)\n   w2_dX    base 1.7023 ms (141 TF)  cand 1.7061 ms (140 TF)  0.997x  (noise: IQR of paired ratios 0.008)\n   w13_dW   base 3.5577 ms (135 TF)  cand 3.5259 ms (136 TF)  1.006x  (noise: IQR of paired ratios 0.010)\n   w2_dW    base 1.8279 ms (131 TF)  cand 1.8177 ms (132 TF)  1.004x  (noise: IQR of paired ratios 0.016)\ncase 671b_tp8ep32_t1024_hot: six GEMMs base 78.0342 ms, cand 76.8420 ms -> 1.016x\n   w13_fwd  base 19.2114 ms (125 TF)  cand 18.1424 ms (132 TF)  1.059x  (noise: IQR of paired ratios 0.002)\n   w2_fwd   base 8.1883 ms (146 TF)  cand 8.0770 ms (148 TF)  1.013x  (noise: IQR of paired ratios 0.003)\n   w13_dX   base 16.4087 ms (146 TF)  cand 16.4303 ms (146 TF)  0.999x  (noise: IQR of paired ratios 0.003)\n   w2_dX    base 8.6425 ms (139 TF)  cand 8.6373 ms (139 TF)  1.001x  (noise: IQR of paired ratios 0.001)\n   w13_dW   base 16.8870 ms (142 TF)  cand 16.8553 ms (142 TF)  1.002x  (noise: IQR of paired ratios 0.002)\n   w2_dW    base 8.6962 ms (138 TF)  cand 8.6997 ms (138 TF)  1.000x  (noise: IQR of paired ratios 0.002)\ncase 671b_tp8ep32_t1344_uniform: six GEMMs base 20.5759 ms, cand 20.2087 ms -> 1.018x\n   w13_fwd  base 4.9847 ms (127 TF)  cand 4.6601 ms (136 TF)  1.064x  (noise: IQR of paired ratios 0.012)\n   w2_fwd   base 2.3046 ms (137 TF)  cand 2.2797 ms (139 TF)  1.014x  (noise: IQR of paired ratios 0.019)\n   w13_dX   base 4.2382 ms (149 TF)  cand 4.2645 ms (148 TF)  0.992x  (noise: IQR of paired ratios 0.010)\n   w2_dX    base 2.1625 ms (146 TF)  cand 2.1697 ms (146 TF)  0.996x  (noise: IQR of paired ratios 0.013)\n   w13_dW   base 4.5784 ms (138 TF)  cand 4.5386 ms (139 TF)  1.009x  (noise: IQR of paired ratios 0.009)\n   w2_dW    base 2.3075 ms (137 TF)  cand 2.2961 ms (138 TF)  1.008x  (noise: IQR of paired ratios 0.014)\ncase 671b_tp8ep32_t2048_uniform: six GEMMs base 29.9610 ms, cand 29.2881 ms -> 1.023x\n   w13_fwd  base 7.1269 ms (135 TF)  cand 6.6360 ms (145 TF)  1.075x  (noise: IQR of paired ratios 0.005)\n   w2_fwd   base 3.3743 ms (142 TF)  cand 3.2759 ms (147 TF)  1.025x  (noise: IQR of paired ratios 0.016)\n   w13_dX   base 6.1647 ms (156 TF)  cand 6.1655 ms (156 TF)  1.000x  (noise: IQR of paired ratios 0.005)\n   w2_dX    base 3.1406 ms (153 TF)  cand 3.1336 ms (153 TF)  1.003x  (noise: IQR of paired ratios 0.013)\n   w13_dW   base 6.7419 ms (142 TF)  cand 6.6788 ms (144 TF)  1.010x  (noise: IQR of paired ratios 0.002)\n   w2_dW    base 3.4126 ms (141 TF)  cand 3.3983 ms (141 TF)  1.003x  (noise: IQR of paired ratios 0.009)\nPER-OP: w13_fwd 1.042x, w2_fwd 1.011x, w13_dX 0.997x, w2_dX 1.001x, w13_dW 1.006x, w2_dW 1.002x\nVERDICT: IMPROVED\nDONE"
+ }
+}
