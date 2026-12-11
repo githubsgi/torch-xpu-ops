@@ -1,0 +1,559 @@
+--- production/grouped_mm_kernel_impl.h
++++ candidate/grouped_mm_kernel_impl.h
+@@ -36,6 +36,162 @@
+ 
+ #pragma clang diagnostic ignored "-Wpass-failed"
+ #pragma clang diagnostic ignored "-Wdeprecated-declarations"
++
++// ---------------------------------------------------------------------------
++// LSC cache-hint variants of the Xe 2D block loads / prefetches. sycl-tla's
++// atoms carry no cache modifier (loads use the driver default, prefetches
++// .ca.ca). These wrappers keep the auto-selected atom's shape and register
++// layout and only change the vISA cache modifier:
++//   hint 0 = unchanged, 1 = .ca.ca, 2 = .st.ca (L1 streaming), 3 = .uc.ca
++//   (L1 uncached), 4 = .uc.uc; prefetch hint 0 = .ca.ca, 1 = .uc.ca (L3 only).
++// ---------------------------------------------------------------------------
++namespace cute {
++
++namespace gg_cc {
++template <class Base>
++struct op_kind {
++  static constexpr int value = 0; // plain (nn)
++};
++template <int B, int H, int W, int BW>
++struct op_kind<XE_LOAD_2D_VNNI<B, H, W, BW>> {
++  static constexpr int value = 1; // VNNI (nt)
++};
++template <int B, int H, int W>
++struct op_kind<XE_LOAD_2D_TRANSPOSE<B, H, W>> {
++  static constexpr int value = 2; // transposed (tn)
++};
++template <class Traits>
++struct op_of;
++template <class Op, class X, class Y, class V, class S>
++struct op_of<Copy_Traits<Op, X, Y, V, S>> {
++  using type = Op;
++};
++} // namespace gg_cc
++
++#define GG_CC_LOAD_NN(MOD)                                            \
++  asm("lsc_load_block2d.ugm" MOD                                      \
++      " (M1, 1)  %0:d%2.%3x%4x%5nn flat[%1+(0,0)]"                    \
++      : "=rw"(dv)                                                     \
++      : "rw.u"(payload), "P"(Bits), "P"(Width / BlockWidth),          \
++        "P"(BlockWidth), "P"(Height))
++#define GG_CC_LOAD_NT(MOD)                                            \
++  asm("lsc_load_block2d.ugm" MOD                                      \
++      " (M1, 1)  %0:d%2.%3x%4x%5nt flat[%1+(0,0)]"                    \
++      : "=rw"(dv)                                                     \
++      : "rw.u"(payload), "P"(Bits), "P"(Width / BlockWidth),          \
++        "P"(BlockWidth), "P"(Height))
++#define GG_CC_LOAD_TN(MOD)                                            \
++  asm("lsc_load_block2d.ugm" MOD " (M1, 1)  %0:d%2.%3x%4tn flat[%1+(0,0)]" \
++      : "=rw"(dv)                                                     \
++      : "rw.u"(payload), "P"(Bits), "P"(Width), "P"(Height))
++#define GG_CC_LOAD_ALL(KIND)                                          \
++  if constexpr (Hint == 1) {                                          \
++    GG_CC_LOAD_##KIND(".ca.ca");                                      \
++  } else if constexpr (Hint == 2) {                                   \
++    GG_CC_LOAD_##KIND(".st.ca");                                      \
++  } else if constexpr (Hint == 3) {                                   \
++    GG_CC_LOAD_##KIND(".uc.ca");                                      \
++  } else {                                                            \
++    GG_CC_LOAD_##KIND(".uc.uc");                                      \
++  }
++
++template <class Base, int Hint>
++struct XE_LOAD_2D_CC : Base {
++  static_assert(Hint >= 1 && Hint <= 4, "cache hint 1..4");
++  static constexpr int Bits = Base::CopyBits;
++  static constexpr int Width = Base::AtomWidth;
++  static constexpr int Height = Base::AtomHeight;
++  static constexpr int BlockWidth = Width / Base::BlockCount;
++
++  template <typename T>
++  CUTE_HOST_DEVICE static void copy(const int* payload, T* dst) {
++#ifdef CUTE_ARCH_COPY_XE_ENABLED
++    using namespace intel;
++    auto& dv = *reinterpret_cast<
++        storage_vector_t<T, Width * Height * Bits / sg_size>*>(dst);
++    constexpr int K = gg_cc::op_kind<Base>::value;
++    if constexpr (K == 0) {
++      GG_CC_LOAD_ALL(NN)
++    } else if constexpr (K == 1) {
++      GG_CC_LOAD_ALL(NT)
++    } else {
++      GG_CC_LOAD_ALL(TN)
++    }
++#else
++    CUTE_INVALID_CONTROL_PATH("Cannot use Xe block 2D copy atom on non-Xe hardware");
++#endif
++  }
++
++  using PREFETCH = typename Base::PREFETCH;
++};
++
++template <class Base, int Hint>
++struct XE_PREFETCH_2D_CC : Base {
++  static_assert(Hint >= 0 && Hint <= 1, "prefetch hint 0..1");
++  static constexpr int Bits = Base::CopyBits;
++  static constexpr int Width = Base::AtomWidth;
++  static constexpr int Height = Base::AtomHeight;
++
++  CUTE_HOST_DEVICE static void copy(const int* payload) {
++#ifdef CUTE_ARCH_COPY_XE_ENABLED
++    if constexpr (Hint == 1) {
++      asm("lsc_load_block2d.ugm.uc.ca (M1, 1)  %%null:d%1.%2x%3nn flat[%0+(0,0)]"
++          ::"rw.u"(payload), "P"(Bits), "P"(Width), "P"(Height));
++    } else {
++      asm("lsc_load_block2d.ugm.ca.ca (M1, 1)  %%null:d%1.%2x%3nn flat[%0+(0,0)]"
++          ::"rw.u"(payload), "P"(Bits), "P"(Width), "P"(Height));
++    }
++#else
++    CUTE_INVALID_CONTROL_PATH("Cannot use Xe block 2D copy atom on non-Xe hardware");
++#endif
++  }
++
++  using PREFETCH = XE_PREFETCH_2D_CC;
++};
++
++template <class Base, int Hint>
++struct is_xe_block_2d_atom<XE_LOAD_2D_CC<Base, Hint>> : std::true_type {};
++
++// Traits: same register layouts as the wrapped atom, our copy() routine.
++template <class XMode, class YMode, class ValType, class TiledStrides, class Base, int Hint>
++struct Copy_Traits<XE_LOAD_2D_CC<Base, Hint>, XMode, YMode, ValType, TiledStrides>
++    : Xe2DLoadTraitsBase<XE_LOAD_2D_CC<Base, Hint>, XMode, YMode, ValType, TiledStrides> {
++  using Super = Xe2DLoadTraitsBase<XE_LOAD_2D_CC<Base, Hint>, XMode, YMode, ValType, TiledStrides>;
++  using Super::Super;
++  using BaseTraits = Copy_Traits<Base, XMode, YMode, ValType, TiledStrides>;
++  using DstLayout = typename BaseTraits::DstLayout;
++  using RefLayout = typename BaseTraits::RefLayout;
++  using SrcLayout = typename BaseTraits::SrcLayout;
++};
++
++template <class XMode, class YMode, class ValType, class TiledStrides, class Base, int Hint>
++struct Copy_Traits<XE_PREFETCH_2D_CC<Base, Hint>, XMode, YMode, ValType, TiledStrides>
++    : Xe2DTraitsBase<XE_PREFETCH_2D_CC<Base, Hint>, XMode, YMode, ValType, TiledStrides> {
++  using Op = XE_PREFETCH_2D_CC<Base, Hint>;
++  using BaseTraits = Copy_Traits<Base, XMode, YMode, ValType, TiledStrides>;
++  using DstLayout = typename BaseTraits::DstLayout;
++  using RefLayout = typename BaseTraits::RefLayout;
++  using SrcLayout = typename BaseTraits::SrcLayout;
++  using Super = Xe2DTraitsBase<Op, XMode, YMode, ValType, TiledStrides>;
++  using Traits = typename Super::Traits;
++  using ThrID = typename Super::ThrID;
++  using Super::Super;
++
++  template <class SEngine, class SLayout, class DEngine, class DLayout>
++  CUTE_DEVICE friend constexpr void copy_unpack(
++      Traits const& traits,
++      Tensor<SEngine, SLayout> const& src,
++      Tensor<DEngine, DLayout>& dst) {
++    using SrcLayout = typename Traits::SrcLayout;
++    static_assert(is_counting_layout_v<SLayout>, "Source tensor must be a coordinate tensor.");
++    static_assert(size(SLayout{}) * Super::ValBits == size<1>(SrcLayout{}),
++                  "Source tensor size does not match copy atom size.");
++    traits.template update_payload<Super::ValBits>(src.data().coord_);
++    Op::copy(traits.payload);
++  }
++};
++
++} // namespace cute
+ 
+ namespace sycltla {
+ namespace grouped_gemm {
+@@ -154,6 +310,99 @@
+   static constexpr bool value = bool(Cfg::kSkipIdleSg);
+ };
+ 
++// Optional Cfg::kCacheA / kCacheB (default 0): LSC cache hint of the A / B 2D
++// block loads (1 .ca.ca, 2 .st.ca, 3 .uc.ca, 4 .uc.uc; see the cute block
++// above). Optional Cfg::kCachePf (default 0 = .ca.ca): 1 prefetches into L3
++// only (.uc.ca). Optional Cfg::kGrf (default 256): register file of the launch.
++template <class Cfg, class = void>
++struct CacheAOf {
++  static constexpr int value = 0;
++};
++template <class Cfg>
++struct CacheAOf<Cfg, std::void_t<decltype(Cfg::kCacheA)>> {
++  static constexpr int value = Cfg::kCacheA;
++};
++template <class Cfg, class = void>
++struct CacheBOf {
++  static constexpr int value = 0;
++};
++template <class Cfg>
++struct CacheBOf<Cfg, std::void_t<decltype(Cfg::kCacheB)>> {
++  static constexpr int value = Cfg::kCacheB;
++};
++template <class Cfg, class = void>
++struct CachePfOf {
++  static constexpr int value = 0;
++};
++template <class Cfg>
++struct CachePfOf<Cfg, std::void_t<decltype(Cfg::kCachePf)>> {
++  static constexpr int value = Cfg::kCachePf;
++};
++// Optional Cfg::kStoreChains (default 1): number of independent 2D block
++// payloads the epilogue rotates its output stores over. One shared payload
++// serializes the store chain: every store's x/y update must wait until the
++// previous send has consumed the header register. With 2 payloads,
++// consecutive stores update different headers and issue back to back. Meant
++// for grad_weight, whose short contraction (~190 rows) makes the 256x256
++// epilogue (~15% of samples) a large part of each tile.
++template <class Cfg, class = void>
++struct StoreChainsOf {
++  static constexpr int value = 1;
++};
++template <class Cfg>
++struct StoreChainsOf<Cfg, std::void_t<decltype(Cfg::kStoreChains)>> {
++  static constexpr int value = Cfg::kStoreChains;
++};
++template <class Cfg, class = void>
++struct GrfOf {
++  static constexpr int value = 256;
++};
++template <class Cfg>
++struct GrfOf<Cfg, std::void_t<decltype(Cfg::kGrf)>> {
++  static constexpr int value = Cfg::kGrf;
++};
++
++// Operand copies / prefetches with the Cfg cache hints; hint 0 is exactly the
++// auto-selected sycl-tla atom.
++template <int Hint, class TiledMMA, class ATensor>
++CUTE_DEVICE auto make_copy_a_cc(TiledMMA const& mma, ATensor const& A) {
++  if constexpr (Hint == 0) {
++    return get_block_2d_copy_A<void>(mma, A);
++  } else {
++    using Auto = decltype(make_block_2d_copy_A(mma, A));
++    using Op = typename cute::gg_cc::op_of<typename Auto::Traits>::type;
++    return make_block_2d_copy_A(cute::XE_LOAD_2D_CC<Op, Hint>{}, mma, A);
++  }
++}
++template <int Hint, class TiledMMA, class BTensor>
++CUTE_DEVICE auto make_copy_b_cc(TiledMMA const& mma, BTensor const& B) {
++  if constexpr (Hint == 0) {
++    return get_block_2d_copy_B<void>(mma, B);
++  } else {
++    using Auto = decltype(make_block_2d_copy_B(mma, B));
++    using Op = typename cute::gg_cc::op_of<typename Auto::Traits>::type;
++    return make_block_2d_copy_B(cute::XE_LOAD_2D_CC<Op, Hint>{}, mma, B);
++  }
++}
++template <int Hint, class Copy_Atom, class LayoutCopy_TV, class ShapeTiler_MN>
++CUTE_DEVICE auto make_prefetch_cc(
++    TiledCopy<Copy_Atom, LayoutCopy_TV, ShapeTiler_MN> const& tc) {
++  if constexpr (Hint == 0) {
++    return make_block_2d_prefetch(tc);
++  } else {
++    using TCopy = TiledCopy<Copy_Atom, LayoutCopy_TV, ShapeTiler_MN>;
++    constexpr auto sg_count =
++        typename TCopy::TiledNumThr{} / typename TCopy::AtomNumThr{};
++    auto& traits = cute::detail::as_block_2d_traits(tc);
++    using AutoPf = decltype(make_block_2d_prefetch(tc));
++    using PfOp = typename cute::gg_cc::op_of<typename AutoPf::Traits>::type;
++    return make_block_2d_prefetch<typename Copy_Atom::ValType, sg_count()>(
++               cute::XE_PREFETCH_2D_CC<PfOp, Hint>{}, ShapeTiler_MN{},
++               traits.tiled_strides, traits.get_x_mode(), traits.get_y_mode())
++        .with(traits);
++  }
++}
++
+ template <class T, class Cfg>
+ using TiledMmaFor = typename TiledMMAHelper<
+     MMA_Atom<XE_DPAS_TT<8, float, T, T>>,
+@@ -184,6 +433,10 @@
+     int PrefetchDist,
+     int BarrierEvery = 1,
+     bool SkipIdle = false,
++    int CacheA = 0,
++    int CacheB = 0,
++    int CachePf = 0,
++    int StoreChains = 1,
+     class ATensor,
+     class BTensor,
+     class DTensor,
+@@ -217,8 +470,8 @@
+ 
+   auto thr_mma = mma.get_slice(local_id);
+ 
+-  auto tiled_copy_a = get_block_2d_copy_A<void>(mma, A);
+-  auto tiled_copy_b = get_block_2d_copy_B<void>(mma, B);
++  auto tiled_copy_a = make_copy_a_cc<CacheA>(mma, A);
++  auto tiled_copy_b = make_copy_b_cc<CacheB>(mma, B);
+   // Epilogue store: the auto selector picks block width = one DPAS N atom
+   // (16 elements), i.e. 8x16 messages. A 2D store may be 64 bytes wide, so
+   // use 8 x (512 / bits) blocks when each sub-group's N slab allows it:
+@@ -254,8 +507,8 @@
+   Tensor tBgB = thr_copy_b.partition_S(gB);
+   auto tCgD = thr_copy_d.partition_D(gD);
+ 
+-  auto prefetch_a = make_block_2d_prefetch(tiled_copy_a);
+-  auto prefetch_b = make_block_2d_prefetch(tiled_copy_b);
++  auto prefetch_a = make_prefetch_cc<CachePf>(tiled_copy_a);
++  auto prefetch_b = make_prefetch_cc<CachePf>(tiled_copy_b);
+ 
+   auto thr_prefetch_A = prefetch_a.get_slice(local_id);
+   auto thr_prefetch_B = prefetch_b.get_slice(local_id);
+@@ -270,8 +523,8 @@
+   Tensor cBn = make_identity_tensor(Bn.shape());
+   Tensor gAn = local_tile(cAn, select<0, 2>(wg_tile), make_coord(mn_idx, _));
+   Tensor gBn = local_tile(cBn, select<1, 2>(wg_tile), make_coord(nn_idx, _));
+-  auto prefetch_an = make_block_2d_prefetch(get_block_2d_copy_A<void>(mma, An));
+-  auto prefetch_bn = make_block_2d_prefetch(get_block_2d_copy_B<void>(mma, Bn));
++  auto prefetch_an = make_prefetch_cc<CachePf>(get_block_2d_copy_A<void>(mma, An));
++  auto prefetch_bn = make_prefetch_cc<CachePf>(get_block_2d_copy_B<void>(mma, Bn));
+   auto pAgAn = prefetch_an.get_slice(local_id).partition_S(gAn);
+   auto pBgBn = prefetch_bn.get_slice(local_id).partition_S(gBn);
+ 
+@@ -317,7 +570,35 @@
+   // and the cooperative prefetches, keeping the barrier count identical.
+   auto mainloop = [&](auto active_tag) {
+     constexpr bool kActive = decltype(active_tag)::value;
+-    for (int k_tile = 0; k_tile < k_tile_count; k_tile++, prefetch_k++) {
++    // Steady state: after the prologue prefetch_k == k_tile + min(dist, K
++    // tiles), so for k_tile < k_tile_count - prefetch_dist the prefetch is
++    // always in range. Run whole barrier spans of that region with no
++    // per-tile branches / modulo tests and a statically placed split
++    // barrier (BarrierEvery K tiles unrolled straight-line between arrive
++    // and wait); the generic loop below finishes the last K tiles. k_tile
++    // leaves this loop a multiple of BarrierEvery, so the generic loop's
++    // barrier phase is unchanged.
++    int k_tile = 0;
++    const int k_steady_end = k_tile_count - prefetch_dist;
++    for (; k_tile + BarrierEvery <= k_steady_end; k_tile += BarrierEvery) {
++      barrier_arrive(barrier_scope);
++      CUTE_UNROLL
++      for (int j = 0; j < BarrierEvery; ++j, ++prefetch_k) {
++        if constexpr (kActive) {
++          copy(tiled_copy_a, tAgA(_, _, _, k_tile + j), tArA);
++          copy(tiled_copy_b, tBgB(_, _, _, k_tile + j), tBrB);
++        }
++        prefetch(prefetch_a, pAgA(_, _, _, prefetch_k));
++        prefetch(prefetch_b, pBgB(_, _, _, prefetch_k));
++        if constexpr (kActive) {
++          reorder(tArA, tCrA);
++          reorder(tBrB, tCrB);
++          cute::gemm(mma, tCrA, tCrB, tCrD);
++        }
++      }
++      barrier_wait(barrier_scope);
++    }
++    for (; k_tile < k_tile_count; k_tile++, prefetch_k++) {
+       if constexpr (BarrierEvery == 1) {
+         barrier_arrive(barrier_scope);
+       } else if (k_tile % BarrierEvery == 0) {
+@@ -365,7 +646,27 @@
+   }
+ 
+   reorder(tCrD, tCrD_final);
+-  copy(tiled_copy_d, tCrD_final, tCgD);
++  constexpr int kDRank = std::decay_t<decltype(tCgD)>::rank;
++  static_assert(StoreChains == 1 || StoreChains == 2, "kStoreChains 1 or 2");
++  if constexpr (StoreChains == 2 && kDRank >= 2) {
++    // Second traits object = second payload register; alternate the store
++    // atoms between the two so neighbouring stores have no header dependency.
++    auto tiled_copy_d2 = get_block_2d_copy_D<StoreOp>(mma, D);
++    Tensor src_v = group_modes<1, kDRank>(tCrD_final);
++    Tensor dst_v = group_modes<1, kDRank>(tCgD);
++    CUTE_UNROLL
++    for (int i = 0; i < size<1>(dst_v); ++i) {
++      auto s = src_v(_, i);
++      auto t = dst_v(_, i);
++      if (i % 2 == 0) {
++        copy(tiled_copy_d, s, t);
++      } else {
++        copy(tiled_copy_d2, s, t);
++      }
++    }
++  } else {
++    copy(tiled_copy_d, tCrD_final, tCgD);
++  }
+   return next_issued;
+ }
+ 
+@@ -494,6 +795,7 @@
+ 
+ template <class T, char LayoutB, class Cfg>
+ struct MGroupedKernel {
++  using CfgT = Cfg;
+   Params p;
+ 
+   void operator()(sycl::nd_item<3> item) const {
+@@ -556,7 +858,11 @@
+       pre_issued = gemm_tile<
+           Cfg::kPrefetchDist,
+           BarrierEveryOf<Cfg>::value,
+-          SkipIdleSgOf<Cfg>::value>(
++          SkipIdleSgOf<Cfg>::value,
++          CacheAOf<Cfg>::value,
++          CacheBOf<Cfg>::value,
++          CachePfOf<Cfg>::value,
++          StoreChainsOf<Cfg>::value>(
+           make_a(cur),
+           make_b(cur),
+           D,
+@@ -624,13 +930,18 @@
+     gemm_tile<
+         Cfg::kPrefetchDist,
+         BarrierEveryOf<Cfg>::value,
+-        SkipIdleSgOf<Cfg>::value>(
++        SkipIdleSgOf<Cfg>::value,
++        CacheAOf<Cfg>::value,
++        CacheBOf<Cfg>::value,
++        CachePfOf<Cfg>::value,
++        StoreChainsOf<Cfg>::value>(
+         A, B, D, m_idx, sub_n, smma, 0, A, B, m_idx, sub_n, false);
+   }
+ };
+ 
+ template <class T, class Cfg>
+ struct KGroupedKernel {
++  using CfgT = Cfg;
+   Params p;
+ 
+   void operator()(sycl::nd_item<3> item) const {
+@@ -659,20 +970,49 @@
+           b + int64_t(c.row_start) * p.ldb, p.N, c.rows, int(p.ldb));
+     };
+ 
++    // Device-side wave-tail balancing, as in MGroupedKernel: every group
++    // contributes a fixed tiles_m x tiles_n output (M, N are not grouped), so
++    // with 16 experts of 2816x2048 (88 tiles each) 1408 tiles leave a last
++    // wave of 8 tiles on 56 work-groups. Those r tiles run as S*r narrower
++    // (TileN/S) sub-tiles over the full per-group contraction, one per
++    // work-group, so the last wave costs ~1/S of a tile.
++    int64_t total = 0;
++    {
++      GroupCursor c;
++      int32_t tm = 0, tn = 0;
++      sched.locate_par(-1, c, tm, tn, &total);
++    }
++    const int64_t rem = total % nwg;
++    int split = 1;
++    if (rem > 0) {
++      if (kSplit4Ok && 4 * rem <= nwg) {
++        split = 4;
++      } else if (kSplit2Ok && 2 * rem <= nwg) {
++        split = 2;
++      }
++    }
++    const int64_t full_end = (split > 1) ? (total - rem) : total;
++
+     int32_t m_idx = 0, n_idx = 0;
+-    bool valid = sched.locate_par(wg, cur, m_idx, n_idx);
++    bool valid =
++        (int64_t(wg) < full_end) && sched.locate_par(wg, cur, m_idx, n_idx);
+     int pre_issued = 0;
+     for (int64_t lin = wg; valid; lin += nwg) {
+       GroupCursor nxt = cur;
+       int32_t mn_idx = 0, nn_idx = 0;
+-      const bool has_next = sched.locate_par(lin + nwg, nxt, mn_idx, nn_idx);
++      const bool has_next = (lin + nwg < full_end) &&
++          sched.locate_par(lin + nwg, nxt, mn_idx, nn_idx);
+       const GroupCursor& pc = has_next ? nxt : cur;
+       auto D = make_2d_tensor<'R'>(
+           d + int64_t(cur.g) * p.group_stride_d, p.M, p.N, int(p.ldd));
+       pre_issued = gemm_tile<
+           Cfg::kPrefetchDist,
+           BarrierEveryOf<Cfg>::value,
+-          SkipIdleSgOf<Cfg>::value>(
++          SkipIdleSgOf<Cfg>::value,
++          CacheAOf<Cfg>::value,
++          CacheBOf<Cfg>::value,
++          CachePfOf<Cfg>::value,
++          StoreChainsOf<Cfg>::value>(
+           make_a(cur),
+           make_b(cur),
+           D,
+@@ -690,6 +1030,62 @@
+       n_idx = nn_idx;
+       valid = has_next;
+     }
++
++    if (split > 1 && int64_t(wg) < int64_t(split) * rem) {
++      GroupCursor c;
++      int32_t tm = 0, tn = 0;
++      const int64_t lin = full_end + int64_t(wg) / split;
++      const int q = int(int64_t(wg) % split);
++      if (sched.locate_par(lin, c, tm, tn)) {
++        auto A = make_a(c);
++        auto B = make_b(c);
++        auto D = make_2d_tensor<'R'>(
++            d + int64_t(c.g) * p.group_stride_d, p.M, p.N, int(p.ldd));
++        if constexpr (kSplit4Ok) {
++          if (split == 4) {
++            run_sub<4>(A, B, D, tm, tn * 4 + q);
++            return;
++          }
++        }
++        if constexpr (kSplit2Ok) {
++          run_sub<2>(A, B, D, tm, tn * 2 + q);
++        }
++      }
++    }
++  }
++
++  static constexpr int kThrN =
++      int(decltype(size<1>(typename Cfg::SGLayout{}))::value);
++  // A sub-tile needs >= one 16-wide DPAS N atom per sub-group.
++  static constexpr bool kSplit2Ok = (Cfg::kTileN % (2 * 16 * kThrN)) == 0;
++  static constexpr bool kSplit4Ok = (Cfg::kTileN % (4 * 16 * kThrN)) == 0;
++
++  template <int S>
++  using SubMma = typename TiledMMAHelper<
++      MMA_Atom<XE_DPAS_TT<8, float, T, T>>,
++      Layout<Shape<Int<Cfg::kTileM>, Int<Cfg::kTileN / S>, Int<Cfg::kTileK>>>,
++      typename Cfg::SGLayout>::TiledMMA;
++
++  template <int S, class AT, class BT, class DT>
++  CUTE_DEVICE void run_sub(
++      AT const& A,
++      BT const& B,
++      DT& D,
++      int m_idx,
++      int sub_n) const {
++    if (int64_t(sub_n) * (Cfg::kTileN / S) >= int64_t(p.N)) {
++      return; // sub-tile fully past N (ragged N): nothing to compute/store
++    }
++    const auto smma = SubMma<S>{};
++    gemm_tile<
++        Cfg::kPrefetchDist,
++        BarrierEveryOf<Cfg>::value,
++        SkipIdleSgOf<Cfg>::value,
++        CacheAOf<Cfg>::value,
++        CacheBOf<Cfg>::value,
++        CachePfOf<Cfg>::value,
++        StoreChainsOf<Cfg>::value>(
++        A, B, D, m_idx, sub_n, smma, 0, A, B, m_idx, sub_n, false);
+   }
+ };
+ 
+@@ -701,13 +1097,22 @@
+     int threads_per_workgroup) {
+   namespace syclex = sycl::ext::oneapi::experimental;
+   namespace intelex = sycl::ext::intel::experimental;
+-  syclex::properties kernel_props{
+-      syclex::sub_group_size<16>, intelex::grf_size<256>};
+   const size_t local = size_t(threads_per_workgroup);
+   sycl::range<3> local_range{1, 1, local};
+   sycl::range<3> global_range{1, 1, local * size_t(num_workgroups)};
+-  queue.parallel_for<KernelT>(
+-      sycl::nd_range<3>(global_range, local_range), kernel_props, kernel);
++  // Cfg::kGrf (default 256) selects the register file: 128 allows 64 threads
++  // per Xe core (1024 work-items) at half the registers per thread.
++  if constexpr (GrfOf<typename KernelT::CfgT>::value == 128) {
++    syclex::properties kernel_props{
++        syclex::sub_group_size<16>, intelex::grf_size<128>};
++    queue.parallel_for<KernelT>(
++        sycl::nd_range<3>(global_range, local_range), kernel_props, kernel);
++  } else {
++    syclex::properties kernel_props{
++        syclex::sub_group_size<16>, intelex::grf_size<256>};
++    queue.parallel_for<KernelT>(
++        sycl::nd_range<3>(global_range, local_range), kernel_props, kernel);
++  }
+ }
+ 
+ template <class Cfg, DType dt, char LayoutB>
