@@ -30,9 +30,11 @@ def icpx_common():
     tla = config.SYCL_TLA
     return (["icpx", "-fsycl", "-std=c++20", "-O3", "-fPIC", "-DCUTLASS_ENABLE_SYCL", "-DSYCL_INTEL_TARGET",
              f"-I{tla}/include", f"-I{tla}/tools/util/include", f"-I{tla}/applications"],
-            ["-fsycl-targets=spir64_gen", "-Xs", f"-device {config.AOT_DEVICE}", "-Xspirv-translator",
-             "-spirv-ext=+SPV_INTEL_split_barrier,+SPV_INTEL_2d_block_io,"
-             "+SPV_INTEL_subgroup_matrix_multiply_accumulate"])
+            (["-fsycl-targets=spir64"] if config.JIT else
+             ["-fsycl-targets=spir64_gen", "-Xs", f"-device {config.AOT_DEVICE}"])
+            + ["-Xspirv-translator",
+               "-spirv-ext=+SPV_INTEL_split_barrier,+SPV_INTEL_2d_block_io,"
+               "+SPV_INTEL_subgroup_matrix_multiply_accumulate"])
 
 
 # Candidate .so files: the host side only holds the launch wrappers, so it is compiled at -O0.

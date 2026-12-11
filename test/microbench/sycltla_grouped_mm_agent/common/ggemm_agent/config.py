@@ -55,6 +55,9 @@ ONEAPI_MODULES = os.environ.get(
     "/opt/intel/OneAPI-prerelease/deep-learning-lkg/2026.1.2.25/modulefiles:dle/2026.1.2.25")
 NODE_PYTHON = os.environ.get("GGEMM_PYTHON", str(HOME / "miniforge3/bin/python3"))
 AOT_DEVICE = os.environ.get("GGEMM_AOT_DEVICE", "pvc")
+# GGEMM_JIT=1: emit SPIR-V only (-fsycl-targets=spir64) so the runtime IGC compiles the kernels at first launch,
+# instead of ocloc at build time. Diagnostic switch (2026-12-10 node image: system ocloc/IGC gives all-NaN AOT images).
+JIT = os.environ.get("GGEMM_JIT", "0") == "1"
 UNITRACE = os.environ.get("GGEMM_UNITRACE", str(HOME / "datavol/tools/pti-gpu-0.16.0-rc1/bin/unitrace"))
 
 BUILD_TIMEOUT_S = int(os.environ.get("GGEMM_BUILD_TIMEOUT_S", "1200"))

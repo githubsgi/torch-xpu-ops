@@ -47,6 +47,26 @@ instantiation) run once for the device and once for the host. A precompiled head
 apply to `-fsycl` device compilation in this toolchain; reducing instantiations (one Cfg per
 unit, bf16 only) is already done.
 
+## Check the graphics compiler (IGC) of the node image first
+
+The kernel is sensitive to the IGC the system `ocloc` (`/usr/bin/ocloc` -> `ocloc-25.18.1`, compute-runtime 25.18)
+loads. Measured 2026-12-10 on Borealis:
+
+| node image | libigc2 | result for this kernel |
+|---|---|---|
+| aicoe queue (x1002c*) | 2.40.13 | correct |
+| workq queue (x1001c2*) and login nodes | 2.11.54 | **all outputs NaN**, AOT and JIT alike, with DLE 2026.1, 2026.2 and 2026.3 |
+| aicoe UMD module `/opt/aurora/26.181.0/intel-gpu-umd/2026.06.19` | 2.34.4 | correct |
+| user-space intel-graphics-compiler v2.43.9 (debs unpacked, system ocloc) | 2.43.9 | correct |
+
+The IGC version is stamped into the device image (`zeInfo version: 1.53` for 2.11, 1.70 for 2.34, 1.73 for 2.40,
+1.74 for 2.43), so `strings` on the `__CLANG_OFFLOAD_BUNDLE__sycl-spir64_gen` section tells which one built a `.so`.
+Fix: point `GGEMM_ONEAPI_MODULES` at a modulefile that loads the DLE and prepends the newer `libigc.so.2` /
+`libigdfcl.so.2` to `LD_LIBRARY_PATH` (examples in the run dir `standalone_loop/modulefiles/ggemm/`), and keep
+one toolchain per `.so` cache: move `cache/so` and `cache/driver` aside when switching. `GGEMM_JIT=1` builds
+SPIR-V only (runtime IGC compiles at first launch) and is a diagnostic for separating ocloc from runtime problems.
+Always run a `--verify-only` smoke of the seed on every new node set before launching the loop.
+
 ## Build only on compute nodes
 
 AOT kernels built on the login node (borealis-uan2) load on the GPU but compute nothing:
