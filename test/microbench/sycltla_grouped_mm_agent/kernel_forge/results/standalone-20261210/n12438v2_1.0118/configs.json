@@ -1,0 +1,51 @@
+{
+  "extra_flags": [],
+  "m_rowB": {
+    "tile": [
+      256,
+      256,
+      32
+    ],
+    "sg": [
+      4,
+      8
+    ],
+    "prefetch": 3,
+    "wgs": 0,
+    "barrier_every": 2,
+    "skip_idle": true,
+    "extra": "static constexpr int kStoreChains = 4; static constexpr bool kDeferLastWait = true;"
+  },
+  "m_colB": {
+    "tile": [
+      256,
+      256,
+      32
+    ],
+    "sg": [
+      8,
+      4
+    ],
+    "prefetch": 3,
+    "wgs": 0,
+    "barrier_every": 2,
+    "skip_idle": true,
+    "extra": "static constexpr int kStoreChains = 4; static constexpr bool kDeferLastWait = true;"
+  },
+  "k_grouped": {
+    "tile": [
+      256,
+      256,
+      32
+    ],
+    "sg": [
+      8,
+      4
+    ],
+    "prefetch": 4,
+    "wgs": 0,
+    "extra": "static constexpr int kStoreChains = 4; static constexpr bool kDeferLastWait = true;",
+    "barrier_every": 3,
+    "cache_a": 2
+  }
+}
