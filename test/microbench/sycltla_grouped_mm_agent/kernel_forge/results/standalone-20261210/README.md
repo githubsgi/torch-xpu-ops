@@ -1,0 +1,12 @@
+# Published winners of run standalone-20261210
+
+source /mnt/aimod/subratag/ggemm_agent_runs/standalone_loop/kf_run2
+
+scores are vs production; the tree root (seed) measures 1.0002330253248581 on `all`, publish threshold 1.0102
+
+| node | full (`all`, cold, 11 rounds) | search | note |
+|---|---|---|---|
+| n106 | 1.0142 | 1.0136 | knob cache_a on k_grouped: 256x256x16 sg8x4 pf3 wgs0 -> 256x256x16 sg8x4 pf3 wgs0 ca2 |
+| n5927 | 1.0129 | 1.0121 | knob sg on k_grouped: 256x256x32 sg4x8 pf3 wgs0 cb1 -> 256x256x32 sg8x4 pf3 wgs0 cb1 |
+| n2909 | 1.0112 | 1.0115 | knob prefetch on k_grouped: 256x256x16 sg8x4 pf3 wgs0 -> 256x256x16 sg8x4 pf4 wgs0 |
+| n1155v1 | 1.0105 | 1.0097 | Added the forward kernels' device-side wave-tail split to the grad_weight kernel, so a small last wave of grad_weight ti |
